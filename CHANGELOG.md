@@ -9,6 +9,8 @@ turns that section into the new version, and the release page on GitLab shows it
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-24
+
 ### Added
 
 - **Home** (Alt+H, the logo, or no tab open): the inbox with how many notes
@@ -466,7 +468,8 @@ First release. mnemostxt replaces mnemos.
 - Collapsible menu bar (Alt opens it), nss dark and light themes.
 - Web: sign-in with rate limiting and bans, home page with download links.
 
-[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.1...main
+[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.2...main
+[0.1.2]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.1...v0.1.2
 [0.1.1]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.0...v0.1.1
 [0.1.0]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.0.9...v0.1.0
 [0.0.9]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.0.7...v0.0.9
