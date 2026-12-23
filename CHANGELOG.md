@@ -75,6 +75,9 @@ turns that section into the new version, and the release page on GitLab shows it
   an older one's checks. A release used about 29 compute minutes, now about 12.
 - `dompurify` 3.5.2 and `vite` 8.4.5 (security fixes; `npm audit` was
   failing).
+- Rust crates with security fixes: `cookie` 0.18.4, `url` 2.5.9,
+  `serde_json` 1.0.157 (`cargo audit` was failing); `serde` 1.0.230 and
+  `pin-project-lite` 0.2.19 replace yanked versions.
 
 ### Fixed
 
