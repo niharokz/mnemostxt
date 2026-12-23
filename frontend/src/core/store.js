@@ -4,9 +4,7 @@
 //
 //   settings.json                  shared settings (core/settings.js)
 //   trash/                         notes moved to trash
-//   scratch/scratch_<device>_<date-time>.txt
-//                                  new tabs that were never saved; shared, so a
-//                                  scratch started on the laptop opens on the phone
+//   scratch/                       0.1.0's new tabs; moved to the inbox (0.1.1)
 //   state/<device>/session.json    this device's open tabs and layout (hot exit)
 //   state/<device>/backups/<id>.txt
 //                                  unsaved edits of open files, restored on start
@@ -14,10 +12,13 @@
 //                                  earlier versions of a note, kept as it is saved
 //                                  (File → History; settings historyKept, historyMinutes)
 //
+// New tabs live in the notes folder itself: <inbox>/<device>_NN.md (core/inbox.js).
+//
 // The web app keeps session and backups in the browser (localStorage) instead:
 // they belong to that browser, not to the server.
 import { join, isInside, relative, basename } from './paths.js';
 import { appDirOf } from './settings.js';
+import { inboxStem, nextNumber } from './inbox.js';
 
 const ID_RE = /^[a-z0-9]{1,64}$/;
 const HISTORY_RE = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)_(.+)\.txt$/;
@@ -64,17 +65,18 @@ export class Store {
   get usable() { return this.files && this.appDir != null; }
 
   isScratch(path) { return !!path && this.scratchDir != null && isInside(path, this.scratchDir); }
+  get inboxDir() { return this.backend.notesRoot == null ? null : join(this.backend.notesRoot, this.settings.get('inbox')); }
 
-  // A fresh scratch file name for this device.
-  async newScratchPath(ext = this.settings.get('scratchExtension')) {
-    const dir = this.scratchDir;
-    if (!dir) return null;
-    const base = `scratch_${this.device}_${stamp()}`;
-    for (let i = 0; i < 100; i++) {
-      const p = join(dir, `${base}${i ? '-' + (i + 1) : ''}.${ext}`);
-      if (!(await this.backend.stat(p).catch(() => null))) return p;
-    }
-    return join(dir, `${base}-${Date.now()}.${ext}`);
+  // Names in the inbox (empty when it does not exist yet).
+  async inboxNames() {
+    const dir = this.inboxDir;
+    if (dir == null || !(await this.backend.stat(dir).catch(() => null))) return [];
+    return (await this.backend.list(dir).catch(() => [])).map((i) => i.name);
+  }
+
+  // The next free "<device>_NN" with the inbox's files and `also` (open tabs) taken.
+  async newInboxStem(also = []) {
+    return inboxStem(this.device, nextNumber([...(await this.inboxNames()), ...also], this.device));
   }
 
   // ── session ──────────────────────────────────────────────

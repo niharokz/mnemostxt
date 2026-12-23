@@ -1,7 +1,7 @@
-// The app controller: open documents, the one editor view, saving, autosave,
-// hot exit (session + backups of unsaved edits, core/store.js), scratch files
-// for new tabs, disk-change detection, encrypted notes, note history, links
-// between notes and the daily note.
+// The app controller: open documents, the editor views (one, two side by side
+// with Split view), saving, autosave, hot exit (session + backups of unsaved
+// edits, core/store.js), new tabs as inbox notes, disk-change detection,
+// encrypted notes, note history, links between notes, the daily note and templates.
 // UI pieces (menu, tree, tabs, status bar, panels) talk to it, never to each other.
 import { EditorView } from '@codemirror/view';
 import { EditorSelection, Text } from '@codemirror/state';
@@ -11,17 +11,18 @@ import { decode, encode, looksBinary, ansiLossy } from '../core/encoding.js';
 import { detect, byNameOf, PLAIN, isMarkdown } from '../core/languages.js';
 import { basename, dirname, extname, join, isInside, pretty, relative, validName } from '../core/paths.js';
 import { trashDirOf } from '../core/settings.js';
-import { Store } from '../core/store.js';
+import { Store, stamp as stampOf } from '../core/store.js';
 import { resolveTheme, themeIdFor, applyTheme } from '../core/themes.js';
 import { FileIndex } from '../core/fileindex.js';
 import { isEncrypted, newLock, encryptBytes, decryptBytes, cryptoAvailable } from '../core/crypto.js';
 import { resolveWiki, wikiLinkAt, tagAt, headings, backlinkPattern, tagPattern, countWords, isoDate } from '../core/wiki.js';
+import { isOwnScratch, fillTemplate, needsTitle, safeName, freeName } from '../core/inbox.js';
 import { setWikiProvider } from '../editor/wikilinks.js';
 import { startCompletion } from '@codemirror/autocomplete';
 import { showDiff } from './diffView.js';
 import { pick } from './picker.js';
 import { confirm, prompt, sheet, toast, alert } from './dialogs.js';
-import { debounce, h } from './dom.js';
+import { debounce, h, setLogoMode } from './dom.js';
 import { APP_NAME } from '../core/brand.js';
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.avif', '.svg']);
@@ -36,13 +37,16 @@ export class App {
     this.settings = settings;
     this.store = new Store(backend, settings);
     this.docs = [];
-    this.active = null;
-    this.extraRoots = []; // folders opened next to the notes folder (desktop)
+    // the editor panes: one, or two with Split view; the focused one is "active"
+    this.panes = [{ view: null, doc: null }];
+    this.focus = 0;
+    this.split = false;
+    this.extraRoots = []; // folders opened next to the notes folder this time (not kept)
+    this.pins = []; // pinned folders of this device (kept; gone ones are dropped at start)
     this.closed = []; // recently closed paths, for Ctrl+Shift+T
     this.ui = { menuCollapsed: false, sidebar: true, sidebarWidth: 270, sidebarView: 'files', preview: false, previewWidth: 46, zoom: 0, expanded: [] };
     this.listeners = new Map();
     this.mobile = matchMedia('(max-width: 759px)').matches || backend.kind === 'android';
-    this.untitledCounter = 0;
 
     this.saveSession = debounce(() => this.writeSession(), 600);
     this.autosaveTimers = new Map();
@@ -52,7 +56,7 @@ export class App {
     this.on('tree-changed', () => this.index.invalidate());
     setWikiProvider(() => this.noteNames());
     setUpdateHandler((u) => this.onEditorUpdate(u));
-    this.view = new EditorView({ parent: h('div.editor-host') });
+    this.panes[0].view = new EditorView({ parent: h('div.editor-host') });
     settings.onChange((keys) => this.onSettings(keys));
     matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if (this.settings.get('theme') === 'system') this.applyLook(); });
   }
@@ -61,16 +65,29 @@ export class App {
   on(ev, fn) { if (!this.listeners.has(ev)) this.listeners.set(ev, new Set()); this.listeners.get(ev).add(fn); }
   emit(ev, arg) { for (const fn of this.listeners.get(ev) || []) fn(arg); }
 
+  // ── panes ────────────────────────────────────────────────
+  get view() { return this.panes[this.focus].view; }
+  get active() { return this.panes[this.focus].doc; }
+  set active(d) { this.panes[this.focus].doc = d; }
+  // the editor showing `d`, if any (a doc is in at most one pane)
+  viewOf(d) { return d?.kind === 'text' ? this.panes.find((p) => p.doc === d && p.view)?.view || null : null; }
+  paneOf(d) { return this.panes.findIndex((p) => p.doc === d); }
+  get other() { return this.split ? this.panes[1 - this.focus].doc : null; }
+
   // ── queries ──────────────────────────────────────────────
+  // The notes folder and pinned folders first, then folders opened this time.
   get roots() {
     const out = [];
-    if (this.backend.notesRoot != null) out.push({ path: this.backend.notesRoot, name: this.backend.notesName || basename(this.backend.notesRoot) || 'notes', pinned: true });
+    if (this.backend.notesRoot != null) out.push({ path: this.backend.notesRoot, name: this.backend.notesName || basename(this.backend.notesRoot) || 'notes', pinned: true, notes: true });
+    for (const p of this.pins) if (!out.some((r) => r.path === p)) out.push({ path: p, name: basename(p) || p, pinned: true });
     for (const p of this.extraRoots) if (!out.some((r) => r.path === p)) out.push({ path: p, name: basename(p) || p });
     return out;
   }
   dirty(doc) { return !!doc && doc.kind === 'text' && !doc.state.doc.eq(doc.savedDoc); }
   displayName(doc) { return doc.untitled || basename(doc.path); }
-  isScratch(doc) { return !!doc?.path && this.store.isScratch(doc.path); }
+  // a new tab's note: <inbox>/<device>_NN.md, named in its tab without ".md"
+  isFresh(doc) { return !!doc?.untitled && doc.kind === 'text'; }
+  nameForLanguage(doc) { return doc.path || (doc.untitled ? doc.untitled + '.md' : ''); }
   displayDir(doc) {
     if (!doc.path) return '';
     const d = dirname(doc.path);
@@ -85,10 +102,10 @@ export class App {
   // ── settings ─────────────────────────────────────────────
   onSettings(keys) {
     this.applyLook();
-    const lookOnly = ['theme', 'themeDark', 'themeLight', 'themes', 'windowOpacity', 'panelOpacity', 'fontSize', 'mobileFontSize', 'fontFamily', 'lineHeight', 'androidIcon', 'platforms'];
+    const lookOnly = ['theme', 'themeDark', 'themeLight', 'themes', 'windowOpacity', 'panelOpacity', 'fontSize', 'mobileFontSize', 'fontFamily', 'lineHeight', 'logo', 'captureKey', 'platforms'];
     if (keys.some((k) => !lookOnly.includes(k))) {
       for (const d of this.docs) d.configStale = true;
-      if (this.active?.kind === 'text') this.reconfigureActive();
+      for (const p of this.panes) if (p.doc?.kind === 'text' && p.view) this.reconfigureDoc(p.doc);
     }
     this.syncDevice(keys);
     this.emit('settings', keys);
@@ -101,15 +118,19 @@ export class App {
     const s = this.settings.values;
     const has = (...k) => !keys || k.some((x) => keys.includes(x));
     if (be.setTray && has('keepInTray')) be.setTray(s.keepInTray).catch((e) => { if (s.keepInTray) toast(`Tray: ${e.message}`, { error: true, ms: 6000 }); });
-    if (be.android && has('androidInbox', 'androidLock', 'androidLockAfterMinutes', 'androidSecure')) {
+    if (be.android && has('inbox', 'androidLock', 'androidLockAfterMinutes', 'androidSecure')) {
       try {
-        be.android.configure({ notesDir: be.notesRoot, appDir: be.appDir, inbox: s.androidInbox, lock: s.androidLock, lockAfterMinutes: s.androidLockAfterMinutes, secure: s.androidSecure });
+        be.android.configure({ notesDir: be.notesRoot, appDir: be.appDir, inbox: s.inbox, lock: s.androidLock, lockAfterMinutes: s.androidLockAfterMinutes, secure: s.androidSecure });
       } catch (e) { console.warn('android configure', e); }
     }
-    // the launcher icon (Preferences → This device → Launcher icon)
-    if (be.android?.setIcon && has('androidIcon')) {
-      try { be.android.setIcon(s.androidIcon); } catch (e) { console.warn('android icon', e); }
+    // the app's icon on this device (Preferences → This device → Logo)
+    if (has('logo')) {
+      setLogoMode(s.logo);
+      if (be.android?.setIcon) { try { be.android.setIcon(s.logo === 'dark' ? 'black' : 'white'); } catch (e) { console.warn('android icon', e); } }
+      be.setLogo?.(s.logo).catch((e) => console.warn('logo', e));
     }
+    // quick capture's global hotkey (desktop)
+    if (be.setCaptureKey && has('captureKey')) be.setCaptureKey(s.captureKey).catch((e) => toast(`Quick capture key ${s.captureKey}: ${e.message}`, { error: true, ms: 6000 }));
   }
 
   applyLook() {
@@ -125,39 +146,42 @@ export class App {
     this.view.requestMeasure();
   }
 
-  reconfigureActive() {
-    const d = this.active;
-    this.view.dispatch({ effects: reconfigure(this.settings.values, d) });
-    d.state = this.view.state;
+  reconfigureActive() { if (this.active?.kind === 'text') this.reconfigureDoc(this.active); }
+  reconfigureDoc(d) {
+    const v = this.viewOf(d);
+    if (!v) return;
+    v.dispatch({ effects: reconfigure(this.settings.values, d) });
+    d.state = v.state;
     d.configStale = false;
   }
 
   // ── editor updates ───────────────────────────────────────
   onEditorUpdate(u) {
-    const d = this.active;
-    if (!d || d.kind !== 'text' || u.view !== this.view) return;
+    const pane = this.panes.find((p) => p.view === u.view);
+    const d = pane?.doc;
+    if (!d || d.kind !== 'text') return;
     d.state = u.state;
     if (u.docChanged) {
       const wasDirty = d.wasDirty;
       d.wasDirty = this.dirty(d);
       if (wasDirty !== d.wasDirty) this.emit('docs');
-      if (!d.path && !d.readOnly) this.startScratch(d);
+      if (!d.path && !d.readOnly) this.startFresh(d);
       this.scheduleAutosave(d);
       this.scheduleBackup(d);
       d.words = null;
       this.emit('content', d);
       // typing "[[" in markdown offers the notes to link to
-      if (u.transactions.some((t) => t.isUserEvent('input.type')) && isMarkdown(d.path || d.untitled || '')) {
+      if (u.transactions.some((t) => t.isUserEvent('input.type')) && isMarkdown(this.nameForLanguage(d))) {
         const head = u.state.selection.main.head;
-        if (u.state.sliceDoc(Math.max(0, head - 2), head) === '[[') setTimeout(() => { if (this.active === d) startCompletion(this.view); }, 0);
+        if (u.state.sliceDoc(Math.max(0, head - 2), head) === '[[') setTimeout(() => { if (this.viewOf(d) === u.view) startCompletion(u.view); }, 0);
       }
     }
     if (u.docChanged || u.selectionSet) {
-      this.emit('cursor', d);
+      if (d === this.active) this.emit('cursor', d);
       this.saveSession();
       // typewriter mode: the line being typed stays in the middle of the window
       if (this.settings.get('typewriter') && u.transactions.some((t) => t.isUserEvent('input') || t.isUserEvent('delete') || t.isUserEvent('select'))) {
-        requestAnimationFrame(() => { if (this.active === d) this.view.dispatch({ effects: EditorView.scrollIntoView(this.view.state.selection.main.head, { y: 'center' }) }); });
+        requestAnimationFrame(() => { const v = this.viewOf(d); if (v) v.dispatch({ effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: 'center' }) }); });
       }
     }
   }
@@ -172,7 +196,8 @@ export class App {
   edit(d, changes, userEvent = 'input') {
     if (d?.kind !== 'text' || d.readOnly) return false;
     const spec = { changes, userEvent };
-    if (this.active === d) this.view.dispatch(spec);
+    const v = this.viewOf(d);
+    if (v) v.dispatch(spec);
     else { d.state = d.state.update(spec).state; d.wasDirty = this.dirty(d); d.words = null; this.scheduleAutosave(d); this.scheduleBackup(d); this.emit('docs'); }
     return true;
   }
@@ -190,37 +215,63 @@ export class App {
   }
 
   // ── opening ──────────────────────────────────────────────
+  // A new tab: "<device>_NN" (the lowest number free in the inbox and in the
+  // other tabs). Its note, <inbox>/<device>_NN.md, is made on the first keystroke.
   newDoc({ text = '', focus = true } = {}) {
-    this.untitledCounter++;
-    const d = this.makeTextDoc({ path: null, untitled: `new ${this.untitledCounter}`, text, encoding: 'UTF-8', eol: this.settings.get('newFileEol') });
+    const d = this.makeTextDoc({ path: null, untitled: this.freshStem(), text, encoding: 'UTF-8', eol: this.settings.get('newFileEol') });
     this.docs.splice(this.active ? this.docs.indexOf(this.active) + 1 : this.docs.length, 0, d);
     this.activate(d, { focus });
+    if (text) this.startFresh(d);
     return d;
   }
 
-  // A new tab becomes a scratch file (app folder/scratch/) on its first edit,
-  // and is then saved automatically like a note. Save as… moves it out.
-  async startScratch(d) {
-    if (d.scratchPending || d.path || this.backend.readOnly || this.backend.notesRoot == null || !d.state.doc.length) return;
-    d.scratchPending = true;
-    try {
-      const path = await this.store.newScratchPath();
-      if (!path || d.path || !this.docs.includes(d)) return;
-      await this.backend.mkdirAll(dirname(path));
-      await this.backend.createFile(path);
-      d.path = path;
-      d.mtime = (await this.backend.stat(path))?.mtime ?? null;
-      this.scheduleAutosave(d);
-      this.emit('docs');
-      this.emit('tree-changed', dirname(path));
-      this.saveSession();
-    } catch (e) {
-      console.warn('scratch file not created', e);
-    } finally { d.scratchPending = false; }
+  // Tab names in use, plus the inbox's files as last listed (refreshed on start
+  // and whenever the inbox changes).
+  takenNames() { return [...this.inboxSeen || [], ...this.docs.map((x) => x.untitled).filter(Boolean)]; }
+  freshStem() {
+    const dev = this.store.device;
+    const used = new Set(this.takenNames().map((n) => n.toLowerCase().replace(/\.md$/, '')));
+    for (let n = 1; ; n++) { const stem = `${dev}_${String(n).padStart(2, '0')}`; if (!used.has(stem.toLowerCase())) return stem; }
+  }
+  async refreshInbox() { this.inboxSeen = await this.store.inboxNames().catch(() => []); }
+  // the sidebar re-reads the inbox, and its parent (the inbox may be new)
+  inboxChanged() {
+    const dir = this.store.inboxDir;
+    this.emit('tree-changed', dir);
+    this.emit('tree-changed', dirname(dir));
   }
 
-  makeTextDoc({ path, untitled, text, encoding, eol, mtime = null, lang = null, readOnly = false, id = uid() }) {
-    const d = { id, path, untitled, kind: 'text', encoding, eol: eol || 'LF', mtime, readOnly, langName: lang, conflict: null, scroll: null, mobile: this.mobile };
+  async startFresh(d) {
+    if (d.freshPending || d.path || this.backend.readOnly || this.backend.notesRoot == null || !d.state.doc.length) return;
+    d.freshPending = true;
+    try {
+      const dir = this.store.inboxDir;
+      await this.backend.mkdirAll(dir);
+      // the name may have been taken meanwhile (another device, Syncthing): take the next free one
+      for (let i = 0; i < 50; i++) {
+        await this.refreshInbox();
+        if (this.inboxSeen.some((n) => n.toLowerCase() === (d.untitled + '.md').toLowerCase())) { d.untitled = null; d.untitled = this.freshStem(); continue; }
+        const path = join(dir, d.untitled + '.md');
+        try { await this.backend.createFile(path); } catch (e) { if (e.code === 'EXISTS') continue; throw e; }
+        if (d.path || !this.docs.includes(d)) return;
+        d.path = path;
+        break;
+      }
+      if (!d.path) return;
+      d.mtime = (await this.backend.stat(d.path))?.mtime ?? null;
+      this.inboxSeen.push(basename(d.path));
+      this.scheduleAutosave(d);
+      this.emit('docs');
+      this.inboxChanged();
+      this.updateTitle();
+      this.saveSession();
+    } catch (e) {
+      console.warn('new note not created', e);
+    } finally { d.freshPending = false; }
+  }
+
+  makeTextDoc({ path, untitled, text, encoding, eol, mtime = null, lang = null, readOnly = false, big = false, id = uid() }) {
+    const d = { id, path, untitled, kind: 'text', encoding, eol: eol || 'LF', mtime, readOnly, big, langName: lang, conflict: null, scroll: null, mobile: this.mobile };
     d.state = createState(text, this.settings.values, d, null);
     d.savedDoc = d.state.doc;
     d.wasDirty = false;
@@ -229,7 +280,8 @@ export class App {
   }
 
   async loadLanguage(d, name = d.langName) {
-    const desc = name ? byNameOf(name) : detect(d.path || d.untitled, d.state.doc.line(1).text);
+    if (d.big) { d.langName = PLAIN; return; } // large files stay plain (fast)
+    const desc = name ? byNameOf(name) : detect(this.nameForLanguage(d), d.state.doc.line(1).text);
     d.langName = desc ? desc.name : PLAIN;
     if (!desc) return this.applyLanguage(d, null);
     try {
@@ -242,7 +294,8 @@ export class App {
   }
 
   applyLanguage(d, support) {
-    if (this.active === d) { this.view.dispatch({ effects: setLanguage(support) }); d.state = this.view.state; } else d.state = d.state.update({ effects: setLanguage(support) }).state;
+    const v = this.viewOf(d);
+    if (v) { v.dispatch({ effects: setLanguage(support) }); d.state = v.state; } else d.state = d.state.update({ effects: setLanguage(support) }).state;
   }
 
   async setLanguageName(name) {
@@ -252,12 +305,6 @@ export class App {
     d.langNameManual = true;
     await this.loadLanguage(d, name === PLAIN ? null : name);
     if (name === PLAIN) { d.langName = PLAIN; this.applyLanguage(d, null); }
-    // a scratch file takes the language's extension, so it opens the same way elsewhere
-    const ext = byNameOf(name)?.extensions?.[0];
-    if (this.isScratch(d) && ext && extname(d.path) !== '.' + ext) {
-      const to = d.path.replace(/\.[^./]*$/, '') + '.' + ext;
-      if (!(await this.backend.stat(to).catch(() => null))) await this.movePath(d.path, to, { keepLanguage: true });
-    }
     this.emit('cursor', d);
     this.emit('docs');
     this.saveSession();
@@ -285,7 +332,8 @@ export class App {
       const i = this.docs.indexOf(existing);
       this.docs[i] = doc;
       doc.id = existing.id;
-      if (this.active === existing) this.active = null;
+      const p = this.paneOf(existing);
+      if (p >= 0) { this.panes[p].doc = null; if (p !== this.focus) { this.panes[p].doc = doc; this.showInPane(p); } }
     } else {
       const at = this.active ? this.docs.indexOf(this.active) + 1 : this.docs.length;
       this.docs.splice(at, 0, doc);
@@ -306,12 +354,16 @@ export class App {
     if (!opts.plain && isEncrypted(r.bytes)) return { id: uid(), path, kind: 'locked', bytes: r.bytes, mtime: r.mtime, size: r.size };
     if (!opts.asText && IMAGE_EXT.has(ext)) return { id: uid(), path, kind: 'image', bytes: r.bytes, mtime: r.mtime, size: r.size };
     if (!opts.asText && ext === '.pdf') return { id: uid(), path, kind: 'pdf', bytes: r.bytes, mtime: r.mtime, size: r.size };
+    if (!opts.asText && ext === '.xlsx') return { id: uid(), path, kind: 'sheet', bytes: r.bytes, mtime: r.mtime, size: r.size };
     if (!opts.asText && !opts.encoding && looksBinary(r.bytes)) return { id: uid(), path, kind: 'binary', bytes: r.bytes, mtime: r.mtime, size: r.size };
     const { text, encoding, eol } = decode(r.bytes, opts.encoding || null);
-    const big = r.size > this.settings.get('readOnlyAboveMB') * 1048576;
-    const readOnly = big || (this.backend.readOnly ?? false);
-    const d = this.makeTextDoc({ path, text, encoding, eol: eol || this.settings.get('newFileEol'), mtime: r.mtime, lang: opts.lang || null, readOnly });
-    if (big) toast('Large file: opened read-only');
+    const tooBig = r.size > this.settings.get('readOnlyAboveMB') * 1048576;
+    const big = r.size > this.settings.get('plainAboveMB') * 1048576;
+    const readOnly = tooBig || (this.backend.readOnly ?? false);
+    const d = this.makeTextDoc({ path, text, encoding, eol: eol || this.settings.get('newFileEol'), mtime: r.mtime, lang: big ? null : opts.lang || null, readOnly, big });
+    if (tooBig) toast('Large file: opened read-only, without highlighting');
+    else if (big) toast('Large file: opened without highlighting, folding or word wrap');
+    if (this.mobile && /\.(csv|tsv)$/i.test(path) && !big) d.view = true; // tables open as a table on phones
     return d;
   }
 
@@ -320,9 +372,16 @@ export class App {
     const d = this.docFromBytes(doc.path, r, { asText: true });
     d.id = doc.id;
     this.docs[this.docs.indexOf(doc)] = d;
-    this.active = null;
-    this.activate(d);
-    this.emit('docs');
+    this.replacePaneDoc(doc, d);
+  }
+
+  // A tab's document was replaced (unlocked, reopened as text): its pane shows the new one.
+  replacePaneDoc(old, d, opts = {}) {
+    const i = this.paneOf(old);
+    if (i < 0) { this.emit('docs'); return; }
+    this.panes[i].doc = null;
+    if (i === this.focus) this.activate(d, opts);
+    else { this.panes[i].doc = d; this.showInPane(i); this.emit('docs'); }
   }
 
   // ── encrypted notes (core/crypto.js) ─────────────────────
@@ -363,7 +422,7 @@ export class App {
     d.crypto = r.lock;
     d.conflictCopies = doc.conflictCopies;
     this.docs[i] = d;
-    if (this.active === doc) { this.active = null; this.activate(d, opts); } else this.emit('docs');
+    this.replacePaneDoc(doc, d, opts);
     if (opts.line) this.gotoLine(opts.line, opts.col);
     this.store.backupDelete(d.id).catch(() => {});
     this.saveSession();
@@ -374,7 +433,7 @@ export class App {
   async encryptDoc(d = this.active) {
     if (d?.kind !== 'text' || d.readOnly) return;
     if (!cryptoAvailable()) { alert('Cannot encrypt here', 'This browser does not offer encryption on this address (it needs https or localhost).'); return; }
-    if (!d.path || this.isScratch(d)) { if (!(await this.saveAs(d))) return; }
+    if (!d.path) { if (this.isFresh(d)) await this.startFresh(d); if (!d.path && !(await this.saveAs(d))) return; }
     const one = await prompt(d.crypto ? 'New passphrase' : 'Encrypt this note', { label: 'Passphrase', type: 'password', ok: 'Next', note: 'There is no way to recover a forgotten passphrase: the note would be lost. Search and the widgets cannot read encrypted notes.' });
     if (!one) return;
     const two = await prompt('Repeat the passphrase', { label: 'Passphrase', type: 'password', ok: 'Encrypt' });
@@ -413,20 +472,18 @@ export class App {
     toast(n ? `Locked ${n} note${n > 1 ? 's' : ''}` : 'No unlocked notes');
   }
 
-  activate(doc, { focus = true } = {}) {
+  activate(doc, { focus = true, pane = null } = {}) {
     if (!doc) return;
+    if (pane != null && pane !== this.focus && this.split) this.focus = pane;
+    // shown in the other pane already: go there
+    const at = this.paneOf(doc);
+    if (at >= 0 && at !== this.focus) { this.focusPane(at, { focus }); return; }
+    // the second pane holds text only
+    if (this.focus === 1 && doc.kind !== 'text') this.focus = 0;
     const prev = this.active;
-    if (prev && prev.kind === 'text' && prev !== doc) {
-      prev.state = this.view.state;
-      prev.scroll = { top: this.view.scrollDOM.scrollTop, left: this.view.scrollDOM.scrollLeft };
-    }
+    if (prev && prev.kind === 'text' && prev !== doc) this.stash(prev);
     this.active = doc;
-    if (doc.kind === 'text') {
-      if (prev !== doc || this.view.state !== doc.state) this.view.setState(doc.state);
-      if (doc.configStale) this.reconfigureActive();
-      if (doc.scroll) { const s = doc.scroll; requestAnimationFrame(() => { this.view.scrollDOM.scrollTop = s.top; this.view.scrollDOM.scrollLeft = s.left; }); }
-      if (focus && !this.mobile) requestAnimationFrame(() => this.view.focus());
-    }
+    if (doc.kind === 'text') this.showInPane(this.focus, { focus });
     this.emit('active', doc);
     this.emit('cursor', doc);
     this.updateTitle();
@@ -456,6 +513,87 @@ export class App {
     this.saveSession();
   }
 
+  // Keeps a document's state and scroll position when its pane shows another one.
+  stash(d) {
+    const v = this.viewOf(d);
+    if (!v) return;
+    d.state = v.state;
+    d.scroll = { top: v.scrollDOM.scrollTop, left: v.scrollDOM.scrollLeft };
+  }
+
+  // Puts pane i's document into its editor.
+  showInPane(i, { focus = false } = {}) {
+    const { view, doc } = this.panes[i];
+    if (!view || doc?.kind !== 'text') return;
+    if (view.state !== doc.state) view.setState(doc.state);
+    if (doc.configStale) this.reconfigureDoc(doc);
+    if (doc.scroll) { const s = doc.scroll; requestAnimationFrame(() => { view.scrollDOM.scrollTop = s.top; view.scrollDOM.scrollLeft = s.left; }); }
+    if (focus && !this.mobile) requestAnimationFrame(() => view.focus());
+  }
+
+  // Split view: which pane the keyboard (and the menus, status bar, title) works on.
+  focusPane(i, { focus = true } = {}) {
+    if (!this.split || i === this.focus || !this.panes[i]?.doc) return;
+    this.focus = i;
+    const v = this.panes[i].view;
+    if (focus && !this.mobile && !v.hasFocus) requestAnimationFrame(() => v.focus());
+    this.emit('active', this.active);
+    this.emit('cursor', this.active);
+    this.updateTitle();
+  }
+
+  // Split view: two notes side by side (desktop and web). The right pane starts
+  // with the next text tab, or a new tab.
+  setSplit(on) {
+    if (this.mobile || on === this.split) return;
+    if (on) {
+      if (!this.panes[1]) this.panes[1] = { view: new EditorView({ parent: h('div.editor-host.pane2') }), doc: null };
+      this.split = true;
+      const cur = this.active?.kind === 'text' ? this.active : null;
+      const next = this.docs.filter((d) => d.kind === 'text' && d !== cur);
+      const after = next.find((d) => this.docs.indexOf(d) > this.docs.indexOf(cur)) || next[0];
+      this.emit('split', true);
+      this.focus = 1;
+      if (after) { this.active = after; this.showInPane(1, { focus: true }); this.emit('active', after); } else { this.active = null; this.newDoc(); }
+    } else {
+      const right = this.panes[1]?.doc;
+      if (right) this.stash(right);
+      if (this.panes[1]) this.panes[1].doc = null;
+      this.split = false;
+      const left = this.panes[0].doc;
+      this.focus = 0;
+      this.emit('split', false);
+      if (left) this.activate(left); else if (right) this.activate(right); else this.emit('active', null);
+    }
+    this.ui.split = this.split;
+    this.emit('docs');
+    this.saveSession();
+  }
+
+  // Moves a tab to the other pane (tab menu → Open in other pane).
+  toOtherPane(d) {
+    if (d?.kind !== 'text') return;
+    if (!this.split) { this.setSplit(true); if (this.panes[1].doc === d) return; }
+    const target = this.paneOf(d) === 1 ? 0 : 1;
+    const from = this.paneOf(d);
+    if (from >= 0) {
+      this.stash(d);
+      // the pane it leaves shows another tab (or, for the right pane, nothing: split ends)
+      const rest = this.docs.filter((x) => x !== d && this.paneOf(x) < 0 && (from === 0 || x.kind === 'text'));
+      this.panes[from].doc = rest[0] || null;
+      if (rest[0]) this.showInPane(from); else if (from === 1) { this.focus = 0; this.split = false; this.emit('split', false); }
+    }
+    if (!this.split) { this.activate(d); return; }
+    const old = this.panes[target].doc;
+    if (old) this.stash(old);
+    this.focus = target;
+    this.panes[target].doc = d;
+    this.showInPane(target, { focus: true });
+    this.emit('active', d);
+    this.emit('docs');
+    this.saveSession();
+  }
+
   updateTitle() {
     const d = this.active;
     const t = d ? `${this.dirty(d) ? '● ' : ''}${this.displayName(d)}${d.path ? ' — ' + this.displayDir(d) : ''} — ${APP_NAME}` : APP_NAME;
@@ -464,7 +602,8 @@ export class App {
 
   // ── saving ───────────────────────────────────────────────
   textOf(d) {
-    if (this.active === d) d.state = this.view.state;
+    const v = this.viewOf(d);
+    if (v) d.state = v.state;
     return d.state.doc.toString();
   }
 
@@ -476,14 +615,18 @@ export class App {
     if (s.insertFinalNewlineOnSave && d.state.doc.length && !d.state.doc.sliceString(d.state.doc.length - 1).endsWith('\n')) changes.push({ from: d.state.doc.length, insert: '\n' });
     if (!changes.length) return;
     const spec = { changes, userEvent: 'input.tidy' };
-    if (this.active === d) { this.view.dispatch(spec); d.state = this.view.state; } else d.state = d.state.update(spec).state;
+    const v = this.viewOf(d);
+    if (v) { v.dispatch(spec); d.state = v.state; } else d.state = d.state.update(spec).state;
   }
 
   async save(d = this.active, { auto = false, overwrite = false } = {}) {
     if (!d || d.kind !== 'text' || d.readOnly) return false;
-    if (!d.path) return auto ? false : this.saveAs(d);
-    if (!auto && this.isScratch(d)) return this.saveAs(d);
+    if (!d.path) {
+      if (this.isFresh(d) && !auto) { await this.startFresh(d); if (d.path) return this.save(d, { auto, overwrite }); } // Ctrl+S on a new tab saves it to the inbox
+      return auto ? false : this.saveAs(d);
+    }
     if (!auto) this.tidyBeforeSave(d);
+    this.textOf(d);
     const snapshot = d.state.doc;
     if (d.encoding === 'ANSI' && ansiLossy(snapshot.toString()) && !auto) {
       if (!(await confirm('Characters will be lost', 'This file is ANSI, which cannot hold some characters you typed (they become "?"). Convert it to UTF-8 instead?', { ok: 'Convert to UTF-8', cancel: 'Save as ANSI' }))) { /* keep ANSI */ } else d.encoding = 'UTF-8';
@@ -529,14 +672,14 @@ export class App {
 
   async saveAs(d = this.active) {
     if (!d || d.kind !== 'text') return false;
-    const scratch = this.isScratch(d) ? d.path : null;
-    const name = d.path && !scratch ? basename(d.path) : (d.untitled || 'untitled').replace(/\s+/g, '-') + (scratch ? extname(scratch) : '.txt');
+    const fresh = this.isFresh(d) ? d.path : null; // a new tab's inbox note moves to the new name
+    const name = d.path ? basename(d.path) : (d.untitled || 'untitled') + '.md';
     let target;
     if (this.backend.pickSavePath && this.backend.canOpenAnywhere) {
-      const base = d.path && !scratch ? dirname(d.path) : this.backend.notesRoot ?? this.backend.home;
+      const base = d.path ? dirname(d.path) : this.store.inboxDir ?? this.backend.notesRoot ?? this.backend.home;
       target = await this.backend.pickSavePath(join(base, name));
     } else {
-      const rel = await prompt('Save as', { label: `Path inside ${this.backend.notesName}`, value: d.path && !scratch ? relative(d.path, this.backend.notesRoot) : name, ok: 'Save', selectStem: true });
+      const rel = await prompt('Save as', { label: `Path inside ${this.backend.notesName}`, value: d.path ? relative(d.path, this.backend.notesRoot) : join(this.settings.get('inbox'), name), ok: 'Save', selectStem: true });
       if (!rel) return false;
       const clean = rel.trim().replace(/^\/+/, '');
       if (!clean.split('/').every(validName)) { toast('That is not a valid file name', { error: true }); return false; }
@@ -549,14 +692,14 @@ export class App {
     if (other && other !== d) this.closeDoc(other, { force: true });
     await this.backend.mkdirAll(dirname(target)).catch(() => {});
     const oldPath = d.path;
+    const oldUntitled = d.untitled;
     d.path = target;
     d.untitled = null;
     d.mtime = null;
-    const oldUntitled = d.untitled;
     const ok = await this.save(d, { overwrite: true });
     if (!ok) { d.path = oldPath; d.untitled = oldUntitled; return false; }
-    if (scratch && scratch !== target) { await this.backend.remove(scratch).catch(() => {}); this.emit('tree-changed', dirname(scratch)); }
-    if (!oldPath || scratch) this.loadLanguage(d, null);
+    if (fresh && fresh !== target) await this.dropFile(fresh);
+    if (!oldPath || fresh) this.loadLanguage(d, null);
     this.emit('docs');
     this.emit('tree-changed', dirname(target));
     this.saveSession();
@@ -567,10 +710,21 @@ export class App {
     for (const d of this.docs) if (this.dirty(d)) await this.save(d);
   }
 
+  // Removes a new tab's inbox note that is no longer needed: emptied first, as
+  // the app may only delete empty files outside its own folder.
+  async dropFile(path) {
+    try {
+      await this.backend.write(path, new Uint8Array(0), null);
+      await this.backend.remove(path);
+    } catch (e) { console.warn('not removed', path, e); }
+    this.inboxSeen = (this.inboxSeen || []).filter((n) => n !== basename(path));
+    this.emit('tree-changed', dirname(path));
+  }
+
   scheduleAutosave(d) {
     const mode = this.settings.get('autosave');
     if (!d.path || d.readOnly) return;
-    if (!this.isScratch(d)) { // scratch files are always saved: they are the backup
+    if (!this.isFresh(d)) { // new tabs' notes are always saved: they are the backup
       if (mode === 'off') return;
       if (mode === 'notes' && !this.inNotes(d.path)) return;
     }
@@ -609,7 +763,8 @@ export class App {
     const { text, encoding: enc, eol } = decode(r.bytes, encoding);
     const sel = d.state.selection.main.head;
     const spec = { changes: { from: 0, to: d.state.doc.length, insert: text }, selection: EditorSelection.cursor(Math.min(sel, text.length)), userEvent: 'reload' };
-    if (this.active === d) { this.view.dispatch(spec); d.state = this.view.state; } else d.state = d.state.update(spec).state;
+    const v = this.viewOf(d);
+    if (v) { v.dispatch(spec); d.state = v.state; } else d.state = d.state.update(spec).state;
     Object.assign(d, { savedDoc: d.state.doc, mtime: r.mtime, encoding: enc, eol: eol || d.eol, conflict: null, wasDirty: false });
     this.store.backupDelete(d.id).catch(() => {});
     this.emit('docs');
@@ -647,12 +802,13 @@ export class App {
   // ── closing ──────────────────────────────────────────────
   async closeDoc(d = this.active, { force = false } = {}) {
     if (!d) return true;
-    const scratch = this.isScratch(d);
-    if (scratch && d.kind === 'text' && !force) {
-      // scratch tabs keep their file; an empty one is removed
+    if (this.isFresh(d) && d.path && !force) {
+      // a new tab's note stays in the inbox; an empty one is removed
       if (this.dirty(d)) await this.save(d, { auto: true });
-      if (!d.state.doc.length) { await this.backend.remove(d.path).catch(() => {}); this.emit('tree-changed', dirname(d.path)); }
-      else toast(`Kept in ${this.backend.notesName}/${relative(dirname(d.path), this.backend.notesRoot)}`, { ms: 2500 });
+      if (!this.textOf(d).length) await this.dropFile(d.path);
+      else toast(`Kept in ${this.backend.notesName}/${relative(d.path, this.backend.notesRoot)}`, { ms: 2500 });
+    } else if (this.isFresh(d) && !d.path) {
+      // never typed in: nothing to keep
     } else if (!force && this.dirty(d)) {
       this.activate(d);
       const v = await confirm('Save changes?', `Save changes to ${this.displayName(d)} before closing?`, { ok: 'Save', cancel: 'Cancel', third: "Don't save" });
@@ -665,10 +821,17 @@ export class App {
     if (d.path) { this.closed = [d.path, ...this.closed.filter((p) => p !== d.path)].slice(0, this.settings.get('recentlyClosedKept')); }
     const i = this.docs.indexOf(d);
     this.docs.splice(i, 1);
-    if (this.active === d) {
-      this.active = null;
-      const next = this.docs[Math.min(i, this.docs.length - 1)];
-      if (next) this.activate(next); else { this.emit('active', null); this.updateTitle(); }
+    const p = this.paneOf(d);
+    if (p >= 0) {
+      this.panes[p].doc = null;
+      // the pane shows a neighbouring tab that is not in the other pane
+      const free = (x) => this.paneOf(x) < 0 && (p === 0 || x.kind === 'text');
+      const next = this.docs.slice(i).find(free) || this.docs.slice(0, i).reverse().find(free);
+      if (p === 1 && !next) { this.setSplit(false); }
+      else if (p === this.focus) {
+        if (next) this.activate(next); else { this.emit('active', null); this.updateTitle(); }
+      } else if (next) { this.panes[p].doc = next; this.showInPane(p); }
+      else this.emit('active', this.active);
     }
     this.emit('docs');
     this.saveSession();
@@ -696,13 +859,32 @@ export class App {
     if (this.roots.some((r) => r.path === path)) { this.emit('reveal', path); return; }
     this.extraRoots.push(path);
     this.emit('roots');
-    this.saveSession();
   }
 
   removeRoot(path) {
     this.extraRoots = this.extraRoots.filter((p) => p !== path);
     this.emit('roots');
+  }
+
+  // Pinned folders stay in the sidebar on this device (Pinned section).
+  isPinned(path) { return path === this.backend.notesRoot || this.pins.includes(path); }
+  pin(path, on = true) {
+    if (path === this.backend.notesRoot) return;
+    this.pins = this.pins.filter((p) => p !== path);
+    if (on) { this.pins.push(path); this.extraRoots = this.extraRoots.filter((p) => p !== path); }
+    this.emit('roots');
     this.saveSession();
+  }
+
+  // At start: pins whose folder is gone are dropped (on this device only).
+  async checkPins() {
+    const keep = [];
+    for (const p of this.pins) {
+      const st = await this.backend.stat(p).catch(() => undefined);
+      if (st === null || (st && !st.dir)) continue; // gone, or a file now
+      keep.push(p); // there (or unknown: offline)
+    }
+    if (keep.length !== this.pins.length) { this.pins = keep; this.saveSession(); }
   }
 
   async createIn(dir, kind) {
@@ -849,7 +1031,7 @@ export class App {
       if (this.backend.readOnly) { toast(`No note called "${target}"`); return null; }
       const parts = (/\.[A-Za-z0-9]{1,8}$/.test(target) ? target : target + '.md').split('/').map((x) => x.trim()).filter(Boolean);
       if (!parts.length || !parts.every(validName)) { toast('That link is not a valid file name', { error: true }); return null; }
-      const dir = !target.includes('/') && from && this.inNotes(from) && !this.isScratch(this.active) ? dirname(from) : this.backend.notesRoot;
+      const dir = !target.includes('/') && from && this.inNotes(from) && !this.isFresh(this.active) ? dirname(from) : this.backend.notesRoot;
       const path = join(dir, ...parts);
       if (!(await confirm('Create note?', `There is no note called "${target}" yet. Create ${relative(path, this.backend.notesRoot)}?`, { ok: 'Create' }))) return null;
       try {
@@ -929,6 +1111,67 @@ export class App {
     if (d?.kind === 'text') this.gotoLine(d.state.doc.lines);
   }
 
+  // File → New from template: a file of the templates folder, with {date} {time}
+  // {device} {title} filled in its name and text, saved in the inbox.
+  async newFromTemplate(path = null) {
+    const root = this.backend.notesRoot;
+    if (root == null) return;
+    if (this.backend.readOnly) { toast('The demo is read-only'); return; }
+    const dir = join(root, this.settings.get('templatesFolder'));
+    if (!path) {
+      const items = (await this.backend.stat(dir).catch(() => null)) ? (await this.backend.list(dir).catch(() => [])).filter((i) => !i.dir && !i.name.startsWith('.')) : [];
+      if (!items.length) { toast(`No templates yet: put notes in ${this.backend.notesName}/${this.settings.get('templatesFolder')}`, { ms: 4500 }); return; }
+      path = await pick({ title: 'New from template', placeholder: 'Template', items: items.map((i) => ({ label: i.name, value: join(dir, i.name) })) });
+      if (!path) return;
+    }
+    let text;
+    try { text = decode((await this.backend.read(path)).bytes).text; } catch (e) { toast(e.message, { error: true }); return; }
+    const name = basename(path);
+    let title = '';
+    if (needsTitle(name, text)) {
+      title = (await prompt('New from template', { label: 'Title', value: '', ok: 'Create' }))?.trim();
+      if (!title) return;
+    }
+    const vals = { device: this.store.device, title };
+    const file = safeName(fillTemplate(name, vals)) || 'note.md';
+    const inbox = this.store.inboxDir;
+    await this.backend.mkdirAll(inbox).catch(() => {});
+    const taken = new Set((await this.store.inboxNames()).map((n) => n.toLowerCase()));
+    const target = join(inbox, freeName(file, taken));
+    try {
+      await this.backend.write(target, encode(fillTemplate(text, vals), 'UTF-8', this.settings.get('newFileEol')), null);
+    } catch (e) { toast(e.message, { error: true }); return; }
+    this.inboxChanged();
+    const d = await this.open(target);
+    if (d?.kind === 'text') this.gotoLine(d.state.doc.lines, 9999);
+  }
+
+  // Edit → Insert image (and pasting one): saved in the inbox as
+  // <note>_<date-time>.<ext>, linked from the note.
+  async insertImage(d, blob) {
+    if (d?.kind !== 'text' || d.readOnly || this.backend.notesRoot == null) return;
+    if (this.backend.readOnly) { toast('The demo is read-only'); return; }
+    if (!d.path) await this.startFresh(d);
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/bmp': 'bmp', 'image/avif': 'avif' }[blob.type] || 'png';
+    const stem = (d.path ? basename(d.path).replace(/\.[^.]+$/, '') : d.untitled || 'image').replace(/[^\w.-]+/g, '-');
+    const inbox = this.store.inboxDir;
+    const taken = new Set((await this.store.inboxNames()).map((n) => n.toLowerCase()));
+    const file = freeName(`${stem}_${stampOf(new Date())}.${ext}`, taken);
+    const path = join(inbox, file);
+    try {
+      await this.backend.mkdirAll(inbox);
+      await this.backend.write(path, new Uint8Array(await blob.arrayBuffer()), null);
+    } catch (e) { toast(`Image not saved: ${e.message}`, { error: true }); return; }
+    this.inboxChanged();
+    // a link relative to the note (markdown); other files get the path
+    const base = d.path ? dirname(d.path) : inbox;
+    const rel = relative(path, base).split('/').map(encodeURIComponent).join('/');
+    const v = this.viewOf(d) || null;
+    const text = isMarkdown(this.nameForLanguage(d)) ? `![](${rel})` : rel;
+    if (v) v.dispatch(v.state.replaceSelection(text)); else this.edit(d, { from: d.state.doc.length, insert: text });
+    toast(`Image saved in ${this.backend.notesName}/${this.settings.get('inbox')}`);
+  }
+
   // Find in files → Replace all, for one file. Open files change in their tab
   // (undoable); others are rewritten on disk, with the old text kept in History.
   async replaceInFile(path, re, repl) {
@@ -988,18 +1231,19 @@ export class App {
 
   // ── hot exit ─────────────────────────────────────────────
   sessionData() {
-    if (this.active?.kind === 'text') this.active.state = this.view.state;
+    for (const p of this.panes) if (p.doc?.kind === 'text' && p.view) p.doc.state = p.view.state;
     return {
-      v: 1,
+      v: 2,
       tabs: this.docs.map((d) => ({
         id: d.id, path: d.path, untitled: d.untitled || null, kind: d.kind, lang: d.kind === 'text' && d.langName !== PLAIN && d.langNameManual ? d.langName : null,
         encoding: d.encoding || null, eol: d.eol || null, view: d.view || null, sel: d.kind === 'text' ? { a: d.state.selection.main.anchor, h: d.state.selection.main.head } : null,
       })),
-      active: this.active?.id || null,
-      roots: this.extraRoots,
+      active: this.panes[0].doc?.id || null,
+      right: this.split ? this.panes[1]?.doc?.id || null : null,
+      focus: this.focus,
+      pins: this.pins,
       closed: this.closed,
       ui: this.ui,
-      untitledCounter: this.untitledCounter,
     };
   }
 
@@ -1020,18 +1264,51 @@ export class App {
   async loadSession() {
     const s = await this.store.loadSession().catch(() => null);
     if (s?.ui && typeof s.ui === 'object') Object.assign(this.ui, s.ui);
-    if (Array.isArray(s?.roots)) this.extraRoots = s.roots.filter((p) => typeof p === 'string');
+    // 0.1.1: opened folders are not kept, pinned ones are
+    if (Array.isArray(s?.pins)) this.pins = s.pins.filter((p) => typeof p === 'string');
     if (Array.isArray(s?.closed)) this.closed = s.closed.slice(0, 200);
-    this.untitledCounter = s?.untitledCounter || 0;
+    this.ui.mini = false;
     this.session = s;
     return s;
+  }
+
+  // Once per device (0.1.1): its 0.1.0 scratch files become inbox notes
+  // (<device>_NN.md, lowest free numbers, oldest first); empty ones are removed.
+  // Open tabs follow their file.
+  async migrateScratch() {
+    const dir = this.store.scratchDir;
+    if (!dir || this.backend.readOnly || !(await this.backend.stat(dir).catch(() => null))) return;
+    const dev = this.store.device;
+    const mine = (await this.backend.list(dir).catch(() => [])).filter((i) => !i.dir && isOwnScratch(i.name, dev)).sort((a, b) => a.name.localeCompare(b.name));
+    if (!mine.length) return;
+    const inbox = this.store.inboxDir;
+    await this.backend.mkdirAll(inbox).catch(() => {});
+    await this.refreshInbox();
+    const moved = new Map();
+    for (const it of mine) {
+      const from = join(dir, it.name);
+      if (!it.size) { await this.backend.remove(from).catch(() => {}); moved.set(from, null); continue; }
+      const stem = this.freshStem();
+      const to = join(inbox, stem + '.md');
+      try { await this.backend.rename(from, to); } catch (e) { console.warn('scratch not moved', from, e); continue; }
+      this.inboxSeen.push(stem + '.md');
+      moved.set(from, { path: to, stem });
+    }
+    for (const t of this.session?.tabs || []) {
+      if (!t.path || !moved.has(t.path)) continue;
+      const m = moved.get(t.path);
+      if (m) { t.path = m.path; t.untitled = m.stem; t.lang = null; } else { t.path = null; t.untitled = null; }
+    }
+    const n = [...moved.values()].filter(Boolean).length;
+    if (n) toast(`${n} scratch file${n > 1 ? 's' : ''} moved to ${this.backend.notesName}/${this.settings.get('inbox')}`, { ms: 4000 });
   }
 
   // Step 2: reopen the tabs, with unsaved edits from their backups.
   async restore() {
     const s = this.session;
     const backups = new Set(await this.store.backupList().catch(() => []));
-    let activeDoc = null;
+    let activeDoc = null, rightDoc = null;
+    await this.refreshInbox();
     for (const t of s?.tabs || []) {
       const backup = backups.has(t.id) ? await this.store.backupRead(t.id).catch(() => null) : null;
       let d = null;
@@ -1047,11 +1324,12 @@ export class App {
           d.conflict = 'deleted';
         }
       } else if (backup != null) {
-        d = this.makeTextDoc({ path: null, untitled: t.untitled || 'new', text: '', encoding: t.encoding || 'UTF-8', eol: t.eol, lang: t.lang });
+        d = this.makeTextDoc({ path: null, untitled: this.freshStem(), text: '', encoding: t.encoding || 'UTF-8', eol: t.eol, lang: t.lang });
       }
       if (!d) { backups.delete(t.id); continue; }
       d.id = t.id;
-      if (t.untitled && t.path && this.store.isScratch(t.path)) d.untitled = t.untitled;
+      // a new tab's note keeps its tab name while it stays in the inbox
+      if (t.untitled && t.path && d.kind === 'text' && /^[\w-]+_\d{2,}$/.test(t.untitled) && dirname(t.path) === this.store.inboxDir) d.untitled = t.untitled;
       if (t.lang) d.langNameManual = true;
       if (t.view) d.view = true;
       if (backup != null && d.kind === 'text') {
@@ -1065,6 +1343,7 @@ export class App {
       backups.delete(t.id);
       this.docs.push(d);
       if (t.id === s.active) activeDoc = d;
+      if (t.id === s.right && d.kind === 'text') rightDoc = d;
     }
     for (const orphan of backups) this.store.backupDelete(orphan).catch(() => {});
     if (this.store.legacy) { // moved from 0.0.1's data folder: copy the backups over, then forget the old ones
@@ -1074,8 +1353,14 @@ export class App {
     }
     this.emit('docs');
     this.emit('roots');
-    if (this.docs.length) this.activate(activeDoc || this.docs[0], { focus: true });
+    if (this.docs.length) this.activate(activeDoc && activeDoc !== rightDoc ? activeDoc : this.docs.find((x) => x !== rightDoc) || this.docs[0], { focus: true });
     else this.emit('active', null);
+    // split view comes back with the same right-hand tab
+    if (this.ui.split && !this.mobile && rightDoc && this.active !== rightDoc) {
+      this.setSplit(true);
+      if (this.panes[1].doc !== rightDoc) this.toOtherPane(rightDoc);
+      if (s.focus === 0) this.focusPane(0);
+    } else this.ui.split = false;
     for (const d of this.docs) if (d.kind === 'text' && d.path) this.checkConflictCopies(d);
   }
 

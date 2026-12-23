@@ -20,6 +20,8 @@ import { Preview } from './preview.js';
 import { Reader, canView } from './reader.js';
 import { Viewer } from './viewer.js';
 import { showSettings } from './settingsSheet.js';
+import { setupVim, vimMode } from '../editor/vim.js';
+import { setPasteImageHandler } from '../editor/extensions.js';
 import { sheet, toast } from './dialogs.js';
 import { h, icon, logo, debounce } from './dom.js';
 import { APP_NAME } from '../core/brand.js';
@@ -38,6 +40,8 @@ export class Shell {
     this.preview = new Preview(app, (url) => this.openExternal(url));
     this.reader = new Reader(app, this.preview);
     this.viewer = new Viewer(app);
+    setupVim(app);
+    setPasteImageHandler((view, file) => { const p = app.panes.find((x) => x.view === view); if (p?.doc) app.insertImage(p.doc, file); });
     this.build();
     this.wire();
     if (be.onOpenFiles) be.onOpenFiles((paths) => this.openPaths(paths));
@@ -97,11 +101,14 @@ export class Shell {
 
     // centre
     this.banner = h('div.banner', { hidden: true });
-    this.editorHost = app.view.dom.parentElement;
-    this.editorHost.append(app.view.dom);
+    this.editorHost = app.panes[0].view.dom.parentElement;
+    this.editorHost.append(app.panes[0].view.dom);
     this.empty = h('div.empty-state');
     this.prevResizer = h('div.resizer.v.prev', { 'aria-hidden': 'true' });
-    this.work = h('div.work', {}, this.editorHost, this.reader.el, this.viewer.el, this.empty, this.prevResizer, this.preview.el);
+    // Split view: the right pane (made when first used)
+    this.splitResizer = h('div.resizer.v.split', { 'aria-hidden': 'true', hidden: true });
+    this.pane2 = h('div.pane2-slot', { hidden: true });
+    this.work = h('div.work', {}, this.editorHost, this.reader.el, this.viewer.el, this.empty, this.splitResizer, this.pane2, this.prevResizer, this.preview.el);
     const demoBar = app.backend.isDemo
       ? h('div.demo-bar', {}, h('span.grow', {}, 'Demo: sample notes, read-only.'), h('a', { href: '/' }, 'About'), h('a', { href: '#', onclick: (e) => { e.preventDefault(); this.logout(); } }, 'Sign out'))
       : null;
@@ -139,6 +146,8 @@ export class Shell {
   wire() {
     const app = this.app;
     app.on('active', (d) => this.showActive(d));
+    app.on('split', (on) => this.applySplit(on));
+    this.watchPane(0);
     app.on('docs', () => { this.renderOpenList(); this.renderTitle(); this.renderBanner(); });
     app.on('saved', () => { this.renderOpenList(); this.renderTitle(); });
     app.on('conflict', () => this.renderBanner());
@@ -154,8 +163,13 @@ export class Shell {
     app.on('show-settings', (section) => this.showSettings(section));
     app.on('search', ({ query, regex }) => { this.showSearch(); this.search.query(query, { regex }); }); // backlinks, tags
     app.on('open-external', (url) => this.openExternal(url));
-    // Escape leaves focus mode
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('zen') && !document.querySelector('dialog[open], .cm-panel, .cm-tooltip-autocomplete')) this.toggleZen(false); });
+    // Escape leaves focus mode (with vim on, Escape is vim's: F11 leaves it)
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !document.body.classList.contains('focus') || app.settings.get('vim')) return;
+      if (!document.querySelector('dialog[open], .cm-panel, .cm-tooltip-autocomplete, .ctx')) this.toggleFocus(false);
+    });
+    // the vim mode shown in the status bar
+    addEventListener('keyup', () => { if (app.settings.get('vim')) this.status.render(); }, true);
     // Android: home-screen widgets show recent files and pinned notes
     if (app.backend.android?.refreshWidgets) app.on('saved', debounce(() => app.backend.android.refreshWidgets(), 3000));
 
@@ -170,11 +184,12 @@ export class Shell {
     // closing the window: save state; with the tray on, only hide (files then open instantly)
     if (app.backend.onCloseRequested) {
       app.backend.onCloseRequested(async (ev) => {
+        if (app.ui.mini) await this.toggleMini(false); // the window opens at its normal size next time
         await app.flush();
         if (app.settings.get('keepInTray') && app.backend.hide) { ev.preventDefault(); app.backend.hide(); }
       });
     }
-    app.backend.onQuitRequested?.(async () => { await app.flush(); app.backend.quit(); });
+    app.backend.onQuitRequested?.(async () => { if (app.ui.mini) await this.toggleMini(false); await app.flush(); app.backend.quit(); });
     addEventListener('beforeunload', () => { app.flush(); });
     // printing: the clean View as it looks (markdown, table), otherwise the text
     addEventListener('beforeprint', () => {
@@ -186,6 +201,11 @@ export class Shell {
     });
 
     this.dragResize(this.sideResizer, (x) => { app.ui.sidebarWidth = Math.max(180, Math.min(560, x - this.side.getBoundingClientRect().left)); this.applyWidths(); });
+    this.dragResize(this.splitResizer, (x) => {
+      const r = this.work.getBoundingClientRect();
+      app.ui.splitWidth = Math.max(20, Math.min(80, ((x - r.left) / r.width) * 100));
+      this.applyWidths();
+    });
     this.dragResize(this.prevResizer, (x) => {
       const r = this.work.getBoundingClientRect();
       app.ui.previewWidth = Math.max(20, Math.min(75, ((r.right - x) / r.width) * 100));
@@ -232,6 +252,7 @@ export class Shell {
     const ui = this.app.ui;
     document.body.style.setProperty('--side-w', ui.sidebarWidth + 'px');
     document.body.style.setProperty('--prev-w', ui.previewWidth + '%');
+    document.body.style.setProperty('--split-w', (ui.splitWidth || 50) + '%');
   }
 
   applySidebar() {
@@ -240,9 +261,34 @@ export class Shell {
     this.scrim.hidden = !(this.app.mobile && open);
   }
 
-  // ── active document ──────────────────────────────────────
-  showActive(d) {
+  // ── split view ───────────────────────────────────────────
+  // Clicking into a pane makes it the one the menus and keys work on.
+  watchPane(i) {
+    const v = this.app.panes[i].view;
+    v.dom.addEventListener('focusin', () => this.app.focusPane(i, { focus: false }));
+    v.dom.addEventListener('pointerdown', () => this.app.focusPane(i, { focus: false }));
+  }
+
+  applySplit(on) {
     const app = this.app;
+    if (on && app.panes[1] && !this.pane2.firstChild) {
+      const host = app.panes[1].view.dom.parentElement;
+      host.append(app.panes[1].view.dom);
+      this.pane2.append(host);
+      this.watchPane(1);
+    }
+    this.pane2.hidden = !on;
+    this.splitResizer.hidden = !on;
+    document.body.classList.toggle('split', on);
+    this.showActive(app.active);
+  }
+
+  // ── active document ──────────────────────────────────────
+  // The left pane shows its tab (editor, View, viewer or the welcome page);
+  // the right pane (Split view) is always an editor.
+  showActive() {
+    const app = this.app;
+    const d = app.panes[0].doc;
     const text = d?.kind === 'text';
     const viewable = canView(d);
     const reading = viewable && !!d.view;
@@ -250,24 +296,28 @@ export class Shell {
     this.reader.el.hidden = !reading;
     if (reading) this.reader.render(d);
     document.body.classList.toggle('reading', reading);
-    this.viewBtn.hidden = !viewable;
-    this.viewBtn.replaceChildren(icon(reading ? 'edit' : 'eye'), h('span', {}, reading ? 'Edit' : 'View'));
+    const focused = app.active;
+    const fView = canView(focused) && app.focus === 0;
+    this.viewBtn.hidden = !fView;
+    this.viewBtn.replaceChildren(icon(fView && focused.view ? 'edit' : 'eye'), h('span', {}, fView && focused.view ? 'Edit' : 'View'));
     this.empty.hidden = !!d;
     this.viewer.el.hidden = !d || text;
-    if (d && !text) this.viewer.show(d); else this.viewer.clear();
+    if (d && !text) { if (this.viewer.doc !== d || this.viewer.bytes !== d.bytes) this.viewer.show(d); } else this.viewer.clear();
     if (!d) this.renderEmpty();
-    const md = text && isMarkdown(d.path || d.untitled || '');
+    for (const [i, p] of app.panes.entries()) p.view?.dom.parentElement?.classList.toggle('focused', app.split && i === app.focus);
+    document.body.classList.toggle('right-focused', app.split && app.focus === 1);
+    const md = focused?.kind === 'text' && isMarkdown(app.nameForLanguage(focused));
     document.body.classList.toggle('is-md', !!md);
     this.prevResizer.hidden = !(md && app.ui.preview) || app.mobile || reading;
     if (app.mobile) {
       if (this.previewBtn) { this.previewBtn.hidden = !viewable; this.previewBtn.replaceChildren(icon(reading ? 'edit' : 'eye')); }
-      if (reading) history.pushState({ m: 'view' }, '');
+      if (reading && history.state?.m !== 'view') history.pushState({ m: 'view' }, '');
     }
     this.preview.render();
     this.renderTitle();
     this.renderBanner();
     this.renderOpenList();
-    if (text) requestAnimationFrame(() => app.view.requestMeasure());
+    requestAnimationFrame(() => { for (const p of app.panes) p.view?.requestMeasure(); });
   }
 
   renderTitle() {
@@ -278,7 +328,7 @@ export class Shell {
     this.titleEl.replaceChildren(...[
       h('span.ab-name', {}, (dirty ? '● ' : '') + app.displayName(d)),
       d.path ? h('span.ab-dir', {}, app.mobile ? app.displayDir(d) : '— ' + app.displayDir(d)) : null].filter(Boolean));
-    this.titleEl.title = d.path || d.untitled;
+    this.titleEl.title = d.path || d.untitled + ' (saved in the inbox as you type)';
     if (this.saveBtn) this.saveBtn.classList.toggle('attn', dirty);
     app.updateTitle();
   }
@@ -289,7 +339,7 @@ export class Shell {
     this.openHead.replaceChildren(icon(open ? 'chevronDown' : 'chevronRight', 'i tw'), h('span', {}, 'Open editors'), h('span.badge', {}, app.docs.length));
     this.openList.hidden = !open;
     this.openList.replaceChildren(...app.docs.map((d) => h('div.oe', {
-      class: [d === app.active && 'active', app.dirty(d) && 'dirty', d.conflict && 'warn'].filter(Boolean).join(' '),
+      class: [d === app.active && 'active', d === app.other && 'shown', app.dirty(d) && 'dirty', d.conflict && 'warn'].filter(Boolean).join(' '),
       onclick: () => { app.activate(d); if (app.mobile) this.toggleSidebar(false); },
       title: d.path || d.untitled,
     }, icon(d.kind === 'image' ? 'image' : 'fileText', 'i ti'), h('span.tl', {}, app.displayName(d)), h('span.oe-dir', {}, d.path ? basename(app.displayDir(d)) : ''),
@@ -365,11 +415,52 @@ export class Shell {
     setTimeout(() => window.print(), 350); // after the View has drawn
   }
 
-  // Focus mode: only the text, in a readable column. Escape leaves it.
-  toggleZen(on = !document.body.classList.contains('zen')) {
-    document.body.classList.toggle('zen', on);
-    if (on) toast('Focus mode: Escape leaves it', { ms: 1800 });
-    requestAnimationFrame(() => { this.app.view.requestMeasure(); if (this.app.active?.kind === 'text' && !this.app.active.view) this.app.view.focus(); });
+  // Focus mode (desktop, F11): full screen with only the current note, edge
+  // to edge. F11 or Escape leaves it (with vim on, only F11).
+  async toggleFocus(on = !document.body.classList.contains('focus')) {
+    const app = this.app;
+    if (on && app.ui.mini) await this.toggleMini(false);
+    document.body.classList.toggle('focus', on);
+    await app.backend.setFullscreen?.(on).catch(() => {});
+    if (on) toast(app.settings.get('vim') ? 'Focus mode: F11 leaves it' : 'Focus mode: F11 or Escape leaves it', { ms: 1800 });
+    requestAnimationFrame(() => { app.view.requestMeasure(); if (app.active?.kind === 'text' && !app.active.view) app.view.focus(); });
+  }
+
+  // Mini window (desktop, F12): the window shrinks to the current note and
+  // stays on top of other windows. It keeps its own size and place; F12 again
+  // brings the normal window back.
+  async toggleMini(on = !this.app.ui.mini) {
+    const app = this.app;
+    const be = app.backend;
+    if (!be.getBounds || on === !!app.ui.mini) return;
+    if (on && document.body.classList.contains('focus')) await this.toggleFocus(false);
+    try {
+      if (on) {
+        app.ui.normalBounds = await be.getBounds();
+        app.ui.mini = true;
+        document.body.classList.add('mini');
+        await be.setOnTop(true);
+        await be.setBounds(app.ui.miniBounds || { width: 440, height: 340 });
+      } else {
+        app.ui.miniBounds = await be.getBounds();
+        app.ui.mini = false;
+        document.body.classList.remove('mini');
+        await be.setOnTop(false);
+        if (app.ui.normalBounds) await be.setBounds(app.ui.normalBounds);
+      }
+    } catch (e) { toast(`Mini window: ${e.message || e}`, { error: true }); }
+    app.saveSession();
+    requestAnimationFrame(() => { app.view.requestMeasure(); app.view.focus(); });
+  }
+
+  // Edit → Insert image: pick an image; it is saved in the inbox and linked.
+  insertImage() {
+    const d = this.app.active;
+    if (d?.kind !== 'text') return;
+    const input = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    input.addEventListener('change', () => { const f = input.files?.[0]; input.remove(); if (f) this.app.insertImage(d, f); });
+    document.body.append(input);
+    input.click();
   }
 
   // Go to file: fuzzy search over every file of the notes folder.
@@ -433,7 +524,7 @@ export class Shell {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       return;
     }
-    const dir = d.path && !app.isScratch(d) ? dirname(d.path) : be.notesRoot ?? be.home;
+    const dir = d.path ? dirname(d.path) : be.notesRoot ?? be.home;
     let target = join(dir, name);
     if (be.pickSavePath && be.canOpenAnywhere) target = await be.pickSavePath(target);
     if (!target) return;
@@ -508,9 +599,9 @@ export class Shell {
 
   showSettings(section) { return showSettings(this.app, this, section); }
 
-  // Shows the scratch folder (new tabs that were never saved) in the sidebar.
-  async revealScratch() {
-    const dir = this.app.store.scratchDir;
+  // Shows the inbox (new tabs' notes, quick captures, pasted images) in the sidebar.
+  async revealInbox() {
+    const dir = this.app.store.inboxDir;
     if (!dir) return;
     await this.app.backend.mkdirAll(dir).catch(() => {});
     if (!this.app.ui.sidebar || this.app.mobile) this.toggleSidebar(true);

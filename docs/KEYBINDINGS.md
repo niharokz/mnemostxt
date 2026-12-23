@@ -88,8 +88,10 @@ Mouse: **Alt+drag** selects a column · **Ctrl+click** adds a cursor ·
 | Unfold all | `Alt+Shift+0` |
 | Fold current level | `Ctrl+Alt+F` |
 | Unfold current level | `Ctrl+Alt+Shift+F` |
-| Focus mode | `Ctrl+Alt+Z` (Escape leaves it) |
-| Full screen | `F11` |
+| Split view (two notes side by side) | `Ctrl+\` |
+| Switch pane (split view) | `Ctrl+Alt+\` |
+| Focus mode: full screen, only the note (desktop) | `F11` · `Ctrl+Alt+Z` (F11 or Escape leaves it; with vim on, F11) |
+| Mini window, always on top (desktop) | `F12` |
 
 ## Notes
 
@@ -100,9 +102,24 @@ Mouse: **Alt+drag** selects a column · **Ctrl+click** adds a cursor ·
 | Go to heading | `Ctrl+Shift+G` |
 | Open link under cursor | `Alt+Enter` |
 
+## Vim mode
+
+The *Vim* switch in the status bar (or Edit → Vim mode; per device) turns on
+vim keys in the editor, not in Compare. While it is on, Ctrl+<key> belongs to
+vim (Ctrl+D, Ctrl+V, Ctrl+R …), except Ctrl+S, Ctrl+Shift+S, Ctrl+W and
+Ctrl+Tab / Ctrl+Shift+Tab. `:w` saves, `:q` closes the tab, `:wq` and `:x`
+do both, `:wa` saves all. The status bar shows the mode.
+
+## Quick capture (desktop)
+
+`Ctrl+Alt+N` from any app while MnemoTXT runs (keep it in the tray) opens a
+small window: `Ctrl+Enter` saves it as a new note in the inbox, `Escape`
+closes it. Preferences → This device → Quick capture key changes or clears
+the key. Linux needs X11.
+
 ## Compare
 
-`Ctrl+Alt+C` opens Compare (as in Notepad++'s Compare plugin). In the Compare
+`Ctrl+Alt+Shift+C` compares two folders. `Ctrl+Alt+C` opens Compare (as in Notepad++'s Compare plugin). In the Compare
 window:
 
 | Action | Keys |

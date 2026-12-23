@@ -18,7 +18,13 @@ One editor UI, three ways to reach files.
 
 ## The app folder
 
-Everything mnemostxt keeps lives inside the notes folder, in one app folder
+New tabs are notes, not app files: `<notes>/<inbox>/<device>_NN.md`
+(`core/inbox.js`, default inbox `inbox`), made on the first keystroke and
+always autosaved; NN is the lowest number free for that device. Closing an
+empty one removes it (the app may delete files in its app folder, or empty
+files). Quick capture, pasted images and templates write there too.
+
+Everything else mnemostxt keeps lives inside the notes folder, in one app folder
 (default `logs/mnemostxt`; per device in Preferences → This device, on the
 server `MNEMOSTXT_APP_DIR`; every device should use the same). Syncthing carries
 it along; nothing is written at the top of the notes folder.
@@ -27,9 +33,9 @@ it along; nothing is written at the top of the notes folder.
 <notes>/logs/mnemostxt/
   settings.json                       shared settings (themes, keybindings … everything)
   trash/  .mnemostxt-trash.tsv        notes moved to trash, and where they came from
-  scratch/scratch_<device>_<date-time>.txt
-                                      new tabs, saved as you type; shared by all devices
-  state/<device>/session.json         that device's open tabs, cursors, folders, layout
+  scratch/                            0.1.0's new tabs (each device moves its own
+                                      to the inbox at its first start of 0.1.1)
+  state/<device>/session.json         that device's open tabs, cursors, pinned folders, split, layout
   state/<device>/backups/<id>.txt     that device's unsaved edits of open files
   history/<note>-<hash>/<date-time>_<device>.txt
                                       earlier versions of each note (File → History;
@@ -46,7 +52,8 @@ browser, per account.
 "windows": { … }, "android": { … }, "web": { … } }` overrides values on one
 platform (`core/settings.js`: `effective()`). Window and panel opacity, the
 font, the tray and the Android icon always go there; any other setting does
-once it is pinned in Preferences. Older versions ignore the section.
+once it is pinned in Preferences. Older versions ignore the section. Vim mode,
+the logo and the quick capture key are per platform too.
 
 ## Frontend (`frontend/src`)
 
@@ -72,6 +79,12 @@ once it is pinned in Preferences. Older versions ignore the section.
 | `core/fileindex.js` | every file of the notes folder, for Go to file and links (built when first needed, dropped on change) |
 | `core/crypto.js` | encrypted notes: `mnemostxt-enc:v1` files, AES-256-GCM, PBKDF2 (WebCrypto) |
 | `core/diff.js` | line diff (Myers) for sync conflicts, history and Compare (`diffIndices`) |
+| `core/inbox.js` | new tabs' names (`<device>_NN`, lowest free number), 0.1.0 scratch names, template placeholders |
+| `core/foldercmp.js` | Compare folders without the screen: walk, pair, states, filters |
+| `core/xlsx.js` | reads `.xlsx` for the viewer: a small unzip (DecompressionStream) and the workbook XML |
+| `ui/folderCompare.js` | the Compare folders window: one tree, copy across, open a pair in Compare |
+| `ui/capture.js` | the quick capture window (desktop hotkey, `app/src/capture.rs`) |
+| `editor/vim.js` | vim mode's ex commands (`:w`, `:q`, `:wq`) and the mode for the status bar (`@replit/codemirror-vim`) |
 | `core/compare.js` | Compare without the screen: rules (case, whitespace, blank lines), the diff the view draws under rules, copying a difference across, the summary, unified diff (byte-identical to `diff -u`) |
 | `ui/compareView.js` | the Compare window: `@codemirror/merge` side by side, both sides editable, navigation, copy, save per side (a tab side saves through its tab), rules, differences only, patch export, the overview bar |
 | `editor/wikilinks.js` | completion after `[[` |
@@ -81,8 +94,10 @@ once it is pinned in Preferences. Older versions ignore the section.
 | `backend/android.js` | `window.MnemostxtAndroid`: folder picker, lock, permission screens, share settings |
 | `styles/nss-app.css` | the shared nss tokens and components (copied unchanged from the other apps) |
 
-Each tab keeps its own `EditorState` (undo history, folds, bookmarks); the one
-`EditorView` swaps between them.
+Each tab keeps its own `EditorState` (undo history, folds, bookmarks). An
+`EditorView` per pane swaps between them: one pane, or two with Split view
+(`app.panes`; the focused one is `app.active` / `app.view`; a tab is in at
+most one pane; the right pane holds text only).
 
 ### Backend interface
 
@@ -129,6 +144,8 @@ Tauri 2. `src/lib.rs` registers async commands (they run off the UI thread):
 | `search.rs` | find in files (skips the app folder, hidden names, binary files, files over 4 MB, symlinked folders) |
 | `session.rs` | `bootstrap.json` (notes folder, app folder, device name); 0.0.1's session and backups |
 | `folders.rs` | desktop: moves `ar.nih.mnemostxt` folders to `mnemostxt` once (0.1.0); `--diff left right` |
+| `logo.rs` | desktop: the light or dark logo on the window and tray; on Linux the menu icon (a copy in `~/.local/share/icons/hicolor`) |
+| `capture.rs` | desktop: quick capture's global hotkey (`tauri-plugin-global-shortcut`) and its window (`index.html?capture=1`) |
 | `tray.rs` | the optional tray icon (desktop) |
 | `util.rs` | error codes, path normalising, "is inside" checks, URL decoding, device names |
 | `guard.rs` | the deny-list every file command passes: credential stores never, system folders read-only |
@@ -150,8 +167,11 @@ Desktop extras: single instance (a second launch passes its files to the open
 window, also from the tray; `--diff a b` opens Compare), window size/position remembered, an optional tray
 (closing then only hides the window), a transparent window for the opacity
 setting, `.deb` desktop entry with `%F` and `/usr/bin/m` (`m file.txt`),
-Windows installer adds "Open with mnemostxt" for every file and folder
-(`windows/hooks.nsh`).
+Windows installer adds "Open with MnemoTXT" for every file and folder, and
+MnemoTXT to every file's "Open with ›" list (`Applications\mnemostxt.exe`,
+`*\OpenWithProgids`, `*\OpenWithList`; `windows/hooks.nsh`). Focus mode
+(F11) is full screen with only the note; the mini window (F12) resizes the
+same window and keeps it on top. Quick capture opens a second, small window.
 
 Android: the project in `app/gen/android` is generated by `tauri android init`
 and patched by `scripts/android-prepare.py`: All files access, our
@@ -162,13 +182,15 @@ bridge, icons, release signing. It is not committed.
 - **Lock**: the phone's own lock through BiometricPrompt (fingerprint, face,
   or PIN/pattern/password), at start and after `androidLockAfterMinutes` in the
   background. A cover hides the app until it succeeds. mnemostxt stores no PIN.
-- **Share**: `ShareActivity` writes into `<notes>/<androidInbox>` (text as
+- **Share**: `ShareActivity` writes into `<notes>/<inbox>` (text as
   `<date>_<time>.md`, files under their names) using the folder the app last
   told it (`configure`), and closes. `Inbox.kt` holds that logic for everyone.
-- **Launcher icon** (`androidIcon`, black or white): `android-prepare.py`
+- **Launcher icon** (the `logo` setting, light or dark): `android-prepare.py`
   moves the launcher entry from `MainActivity` to two activity aliases,
-  `IconBlack` (on by default) and `IconWhite` (`mipmap/ic_launcher_white`);
+  `IconWhite` (light, on by default) and `IconBlack` (dark);
   `MainActivity.switchIcon` turns one on and the other off.
+- **PDF**: the viewer asks `MainActivity` for pages (`pdfOpen`, `pdfPage`):
+  Android's `PdfRenderer`, off the UI thread, notes folder only.
 - **Privacy**: `android-prepare.py` turns Android backup off and adds data
   extraction rules (`res/xml/mnemostxt_backup_*.xml`); `androidSecure` sets
   `FLAG_SECURE`. Share takes only other apps' `content://` links;

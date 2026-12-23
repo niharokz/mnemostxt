@@ -16,6 +16,7 @@ import { canView } from './reader.js';
 import { APP_NAME } from '../core/brand.js';
 import { isMarkdown } from '../core/languages.js';
 import { compareFiles, compareWith, compareWithClipboard, compareWithSaved } from './compareView.js';
+import { compareFolders } from './folderCompare.js';
 
 export function buildCommands(app, ui) {
   const v = () => app.view;
@@ -26,7 +27,9 @@ export function buildCommands(app, ui) {
     { id: 'file.new', label: 'New', keys: ['Ctrl+N'], scope: 'app', run: () => app.newDoc() },
     { id: 'file.open', label: 'Open file…', keys: ['Ctrl+O'], scope: 'app', run: () => ui.openFiles(), when: () => !!app.backend.pickFiles && app.backend.canOpenAnywhere },
     { id: 'file.openFolder', label: 'Open folder…', keys: [], scope: 'app', run: () => ui.openFolder(), when: () => !!app.backend.pickFolder && app.backend.canOpenAnywhere },
-    { id: 'file.scratch', label: 'Scratch folder', keys: [], scope: 'app', run: () => ui.revealScratch(), when: () => app.backend.notesRoot != null },
+    { id: 'file.template', label: 'New from template…', keys: [], scope: 'app', run: () => app.newFromTemplate(), when: () => app.backend.notesRoot != null && !app.backend.readOnly },
+    { id: 'file.capture', label: 'Quick capture', keys: [], scope: 'app', run: () => app.backend.openCapture?.(), when: () => !!app.backend.openCapture },
+    { id: 'file.inbox', label: 'Inbox folder', keys: [], scope: 'app', run: () => ui.revealInbox(), when: () => app.backend.notesRoot != null },
     { id: 'file.reopen', label: 'Reopen closed file', keys: ['Ctrl+Shift+T'], scope: 'app', run: () => app.reopenClosed() },
     { id: 'file.save', label: 'Save', keys: ['Ctrl+S'], scope: 'app', run: () => app.save() },
     { id: 'file.saveAs', label: 'Save as…', keys: ['Ctrl+Alt+S'], scope: 'app', run: () => app.saveAs() },
@@ -41,7 +44,7 @@ export function buildCommands(app, ui) {
     { id: 'file.print', label: 'Print…', keys: ['Ctrl+P'], scope: 'app', run: () => ui.print(), when: () => app.backend.kind !== 'android' },
     { id: 'file.printView', label: 'Print the rendered note (PDF)…', keys: [], scope: 'app', run: () => ui.printRendered(), when: () => app.backend.kind !== 'android' && canView(app.active) },
     { id: 'file.exportHtml', label: 'Export as HTML…', keys: [], scope: 'app', run: () => ui.exportHtml(), when: () => app.active?.kind === 'text' && isMarkdown(app.active.path || app.active.untitled || '') },
-    { id: 'file.exit', label: 'Exit', keys: ['Alt+F4'], scope: 'app', run: async () => { await app.flush(); app.backend.quit?.(); }, when: () => desktop, passive: true },
+    { id: 'file.exit', label: 'Exit', keys: ['Alt+F4'], scope: 'app', run: async () => { if (app.ui.mini) await ui.toggleMini(false); await app.flush(); app.backend.quit?.(); }, when: () => desktop, passive: true },
     { id: 'tab.next', label: 'Next tab', keys: ['Ctrl+Tab', 'Ctrl+PageDown'], scope: 'app', run: () => app.nextTab(1) },
     { id: 'tab.prev', label: 'Previous tab', keys: ['Ctrl+Shift+Tab', 'Ctrl+PageUp'], scope: 'app', run: () => app.nextTab(-1) },
 
@@ -88,6 +91,8 @@ export function buildCommands(app, ui) {
     { id: 'edit.dateTime', label: 'Insert date and time', keys: [], run: ed((view) => view.dispatch(view.state.replaceSelection(new Date().toLocaleString()))) },
     { id: 'edit.readOnly', label: 'Read-only', keys: [], run: () => ui.toggleReadOnly(), checked: () => !!app.active?.readOnly },
     { id: 'edit.spellcheck', label: 'Check spelling', keys: [], scope: 'app', run: () => app.settings.set({ spellcheck: !app.settings.get('spellcheck') }), checked: () => app.settings.get('spellcheck') },
+    { id: 'edit.vim', label: 'Vim mode', keys: [], scope: 'app', run: () => app.settings.set({ vim: !app.settings.get('vim') }), checked: () => app.settings.get('vim') },
+    { id: 'edit.image', label: 'Insert image…', keys: [], scope: 'app', run: () => ui.insertImage(), when: () => app.active?.kind === 'text' && !app.active.readOnly && app.backend.notesRoot != null && !app.backend.readOnly },
 
     // Search
     { id: 'search.find', label: 'Find…', keys: ['Ctrl+F'], run: ed(openSearchPanel) },
@@ -119,9 +124,11 @@ export function buildCommands(app, ui) {
     { id: 'view.unfoldAll', label: 'Unfold all', keys: ['Alt+Shift+0'], run: ed(unfoldAll) },
     { id: 'view.fold', label: 'Fold current level', keys: ['Ctrl+Alt+F'], run: ed(foldCode) },
     { id: 'view.unfold', label: 'Unfold current level', keys: ['Ctrl+Alt+Shift+F'], run: ed(unfoldCode) },
-    { id: 'view.zen', label: 'Focus mode', keys: ['Ctrl+Alt+Z'], scope: 'app', run: () => ui.toggleZen(), checked: () => document.body.classList.contains('zen') },
+    { id: 'view.split', label: 'Split view', keys: ['Ctrl+\\'], scope: 'app', run: () => app.setSplit(!app.split), checked: () => app.split, when: () => !app.mobile },
+    { id: 'view.otherPane', label: 'Switch pane', keys: ['Ctrl+Alt+\\'], scope: 'app', run: () => app.focusPane(1 - app.focus), when: () => app.split },
+    { id: 'view.focus', label: 'Focus mode (full screen)', keys: ['F11', 'Ctrl+Alt+Z'], scope: 'app', run: () => ui.toggleFocus(), checked: () => document.body.classList.contains('focus'), when: () => desktop },
+    { id: 'view.mini', label: 'Mini window (always on top)', keys: ['F12'], scope: 'app', run: () => ui.toggleMini(), checked: () => !!app.ui.mini, when: () => desktop },
     { id: 'view.typewriter', label: 'Typewriter scrolling', keys: [], scope: 'app', run: () => app.settings.set({ typewriter: !app.settings.get('typewriter') }), checked: () => app.settings.get('typewriter') },
-    { id: 'view.fullscreen', label: 'Full screen', keys: ['F11'], scope: 'app', run: () => app.backend.toggleFullscreen?.(), when: () => app.backend.kind !== 'android' },
     { id: 'view.opacity', label: 'Window opacity…', keys: [], scope: 'app', run: () => ui.showSettings('appearance'), when: () => desktop },
 
     // Notes: links, daily note, encryption
@@ -132,6 +139,7 @@ export function buildCommands(app, ui) {
     { id: 'compare.with', label: 'Compare this file with…', keys: [], scope: 'app', run: () => compareWith(app), when: () => !app.mobile && app.active?.kind === 'text' },
     { id: 'compare.saved', label: 'Compare with saved version', keys: [], scope: 'app', run: () => compareWithSaved(app), when: () => !app.mobile && app.active?.kind === 'text' && !!app.active.path },
     { id: 'compare.clipboard', label: 'Compare with clipboard', keys: [], scope: 'app', run: () => compareWithClipboard(app), when: () => !app.mobile && app.active?.kind === 'text' },
+    { id: 'compare.folders', label: 'Compare folders…', keys: ['Ctrl+Alt+Shift+C'], scope: 'app', run: () => compareFolders(app), when: () => !app.mobile },
     { id: 'note.outline', label: 'Go to heading…', keys: ['Ctrl+Shift+G'], scope: 'app', run: () => ui.gotoHeading(), when: () => app.active?.kind === 'text' },
     { id: 'note.follow', label: 'Open link under cursor', keys: ['Alt+Enter'], run: () => app.followLink() },
     { id: 'note.backlinks', label: 'Notes that link here', keys: [], scope: 'app', run: () => app.backlinks(), when: () => !!app.active?.path },
@@ -155,6 +163,10 @@ export function buildCommands(app, ui) {
 }
 
 // Installs the capture-phase key handler. Returns the lookup used by menus.
+// With vim on, the editor gets Ctrl+<key> (Ctrl+D, Ctrl+V, Ctrl+R …) except these.
+const VIM_KEEPS = new Set(['file.save', 'file.saveAll', 'file.close', 'tab.next', 'tab.prev']);
+const vimWants = (combo) => /^Ctrl\+[^+]+$/.test(combo);
+
 export function installKeys(commands, app) {
   const byKey = new Map();
   const index = () => {
@@ -173,8 +185,10 @@ export function installKeys(commands, app) {
     const t = e.target;
     // the Compare window has its own keys (Ctrl+S saves a side there); none of
     // the app's may act on the tab hidden behind it
-    if (t instanceof Element && t.closest('dialog.compare')) return;
+    if (t instanceof Element && t.closest('dialog.compare, dialog.foldercmp')) return;
     if (dialogOpen() && c.scope === 'app' && !['file.save'].includes(c.id)) return;
+    // vim's keys win inside the editor (Ctrl+S, Ctrl+W and Ctrl+Tab stay the app's)
+    if (app.settings.get('vim') && t instanceof Element && t.closest('.cm-content') && !t.closest('dialog') && vimWants(combo) && !VIM_KEEPS.has(c.id)) return;
     const inField = t instanceof HTMLElement && (t.matches('input, textarea, select') || (t.isContentEditable && !t.closest('.cm-content')));
     if (c.scope === 'editor') {
       if (app.active?.kind !== 'text') return;

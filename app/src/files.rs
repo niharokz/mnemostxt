@@ -238,12 +238,12 @@ pub fn trash(path: &Path, notes: Option<&Path>, rel: &str) -> Res<()> {
 /// unsaved edits, empty scratch files). Notes themselves only ever go to the trash.
 pub fn remove(path: &Path, notes: &Path, rel: &str) -> Res<()> {
     let root = app_dir(notes, rel);
-    if !is_inside(path, &root) || canonical_or_root(path, &root) {
-        return Err(err("DENIED", format!("{} is not in the app folder", show(path))));
-    }
+    let in_app = is_inside(path, &root) && !canonical_or_root(path, &root);
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_dir() => Err(err("INVALID", format!("{} is a folder", show(path)))),
-        Ok(_) => fs::remove_file(path).map_err(|e| io_err(e, path)),
+        // the app's own files, or an empty file in the notes folder (a new tab's note left empty)
+        Ok(m) if in_app || (m.is_file() && m.len() == 0 && is_inside(path, notes)) => fs::remove_file(path).map_err(|e| io_err(e, path)),
+        Ok(_) => Err(err("DENIED", format!("{} is not in the app folder and not empty", show(path)))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(io_err(e, path)),
     }
@@ -384,13 +384,21 @@ mod tests {
         assert_eq!(purge(&notes, rel, 0).unwrap().removed, 2);
         assert!(fs::read_to_string(trash_dir(&notes, rel).join(LEDGER)).unwrap().is_empty());
         assert!(trash(&notes, Some(&notes), rel).is_err());
-        // remove: only files inside the app folder
+        // remove: files inside the app folder…
         let state = app_dir(&notes, rel).join("state");
         fs::create_dir_all(&state).unwrap();
         fs::write(state.join("x.txt"), "").unwrap();
         remove(&state.join("x.txt"), &notes, rel).unwrap();
         assert!(!state.join("x.txt").exists());
+        fs::write(notes.join("c.md"), "x").unwrap();
         assert!(remove(&notes.join("c.md"), &notes, rel).unwrap_err().starts_with("DENIED"));
+        // …and empty files in the notes folder (a new tab's note left empty)
+        fs::write(notes.join("e.md"), "").unwrap();
+        remove(&notes.join("e.md"), &notes, rel).unwrap();
+        assert!(!notes.join("e.md").exists());
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("o.md"), "").unwrap();
+        assert!(remove(&outside.path().join("o.md"), &notes, rel).unwrap_err().starts_with("DENIED"));
         assert!(remove(&app_dir(&notes, rel), &notes, rel).is_err());
         assert!(remove(&state, &notes, rel).unwrap_err().starts_with("INVALID"));
         assert!(valid_app_dir("../x").is_err() && valid_app_dir("").is_err() && valid_app_dir("C:/x").is_err());

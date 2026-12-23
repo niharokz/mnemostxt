@@ -9,6 +9,83 @@ turns that section into the new version, and the release page on GitLab shows it
 
 ## [Unreleased]
 
+### Added
+
+- **New tabs are inbox notes**: a new tab is named after the device —
+  `naos-l_01`, `topoko_02`, `nimory_03` — and becomes `inbox/<name>.md` at the
+  first keystroke, saved as you type. The lowest free number is used (gaps
+  are filled); closing an empty one removes it. Ctrl+S just saves it there.
+  The inbox is one setting for every device (Preferences → Saving; Android's
+  share target uses it too). Each device moves its own 0.1.0 scratch files
+  (`<app folder>/scratch/`) to the inbox once, renamed the same way.
+- **Split view** (desktop and web; View → Split view, Ctrl+\): two notes side
+  by side, each with its own tab; Ctrl+Alt+\ switches pane; a tab's menu has
+  *Open in other pane*.
+- **Vim mode** (the *Vim* switch in the status bar, Edit → Vim mode or
+  Preferences → Editor; per device): vim keys in the editor, not in Compare.
+  Ctrl+S, Ctrl+W and Ctrl+Tab stay the app's; `:w`, `:q`, `:wq`, `:x`, `:wa`.
+  The status bar shows the mode.
+- **Pinned folders**: right-click a folder → *Pin to sidebar*. The sidebar
+  shows *Pinned* (the notes folder first) and *Opened*. Pins are kept per
+  device; a pinned folder that no longer exists is unpinned at start. Folders
+  opened without pinning are no longer reopened after a restart.
+- **Focus mode** (desktop, F11): full screen with only the current note, edge
+  to edge. F11 or Escape leaves it (with vim on, F11).
+- **Mini window** (desktop, F12): the window shrinks to the current note and
+  stays on top of other windows; it keeps its own size and place.
+- **Quick capture** (desktop): Ctrl+Alt+N from any app while MnemoTXT runs
+  (e.g. in the tray) opens a small window; Ctrl+Enter saves it as a new
+  inbox note. Preferences → This device → Quick capture key (empty = off).
+  Linux needs X11.
+- **Compare folders** (desktop and web; Compare → Compare folders,
+  Ctrl+Alt+Shift+C, or right-click two folders): one tree with what is the
+  same, different (by content) or only on one side; filters, double-click a
+  pair to compare the files, copy a file or folder to the other side.
+- **Templates**: File → New from template (or right-click the + of the tabs):
+  a file of `templates/` with `{date}`, `{time}`, `{device}` and `{title}`
+  filled in its name and text; saved in the inbox.
+- **Images in notes**: paste an image into a note, or Edit → Insert image: it
+  is saved in the inbox as `<note>_<date-time>.png` and linked.
+- **Viewer**: images zoom (wheel, pinch, + / −) and move by dragging; PDFs
+  zoom; Excel `.xlsx` files open as tables with a tab per sheet (read-only;
+  formulas show their saved result; `.xls` is not read). On Android, PDFs are
+  drawn by the phone itself and CSV/TSV files open as a table.
+- **Logo, light or dark** (Preferences → This device → Logo; not tied to the
+  theme; light by default): in the app, the window and tray, the Linux menu
+  icon (a copy in `~/.local/share/icons`) and the Android launcher (replaces
+  the black/white launcher icon setting). The app's installed icons are light.
+- Web: `MNEMOSTXT_DEVICE` names the web app's device (new tabs
+  `<device>_01.md`; default `web`).
+- `scripts/ci-usage.sh`: GitLab shared-runner compute minutes this month, per
+  job and per pipeline.
+
+### Changed
+
+- Windows: MnemoTXT is in every file's **Open with ›** list, which Windows 11
+  shows in its short right-click menu.
+- Large files open faster: above 5 MB (Preferences → Files → *Open plain
+  above*) without highlighting, folding, bracket matching or word wrap; still
+  editable up to *Open read-only above* (20 MB). Android reads file bytes
+  with the web view's own base64 decoder.
+- Focus mode is now the desktop's full-screen mode (F11, also Ctrl+Alt+Z);
+  the old centred focus mode and the separate Full screen item are gone.
+- GitLab's shared runners run each check once and only when needed: on a code
+  push only the checks of what changed, on the release commit and the tag only
+  the version check (the tag's code was checked on main). A newer push cancels
+  an older one's checks. A release used about 29 compute minutes, now about 12.
+- `dompurify` 3.5.2 and `vite` 8.4.5 (security fixes; `npm audit` was
+  failing).
+
+### Fixed
+
+- `release.sh` checks the builder image the release job needs before it
+  changes anything, and builds it first (CPU-capped, with gtlbrunner) when
+  `GTLB_DIR` is set in `release.env`. 0.1.0's tag was pushed while the image
+  was missing and its build failed at once.
+- `release.sh` releases only pushed code whose checks passed (it waits while
+  they run).
+- `deploy.sh` keeps a failed build's log in `/tmp`, not in the repository.
+
 ## [0.1.0] - 2026-11-21
 
 ### Added

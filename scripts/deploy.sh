@@ -78,7 +78,7 @@ done
 
 # ── 2. build while the old container serves ─────────────────────────────────
 start=$(date +%s)
-log="$ROOT/.deploy-build.log"
+log="${TMPDIR:-/tmp}/mnemostxt-deploy-build.log" # never in the repo or home
 # shellcheck disable=SC2086
 (cd "$DEPLOY_DIR" && docker compose $build_args "$SVC") >"$log" 2>&1 \
   || { tail -20 "$log" | sed 's/^/    /'; fail "image build failed (whole log: $log); the old container still serves"; }

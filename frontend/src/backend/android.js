@@ -33,5 +33,8 @@ export function androidBridge() {
     refreshWidgets: () => n.refreshWidgets?.(),
     // "black" | "white": which launcher icon is shown (app/android/MainActivity.kt)
     setIcon: n.setIcon ? (which) => n.setIcon(String(which)) : null,
+    // PDF pages drawn by Android (the viewer): page count, then one page as a data: URL
+    pdfOpen: n.pdfOpen ? (path) => later((id) => n.pdfOpen(id, path)).then((v) => { if (v == null) throw new Error('Android cannot open this PDF'); return Number(v); }) : null,
+    pdfPage: n.pdfPage ? (path, i, width) => later((id) => n.pdfPage(id, path, i, width)) : null,
   };
 }

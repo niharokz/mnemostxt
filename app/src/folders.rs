@@ -104,7 +104,7 @@ mod tests {
         assert!(!b1.join(OLD_ID).exists());
         assert!(b2.join(OLD_ID).exists(), "the new folder existed: the old one stays");
         assert_eq!(fs::read_to_string(b2.join("mnemostxt/session.json")).unwrap(), "new");
-        move_in(&[b1.clone()], OLD_ID); // Android-style id: nothing happens
+        move_in(std::slice::from_ref(&b1), OLD_ID); // Android-style id: nothing happens
         assert!(b1.join("mnemostxt").exists());
     }
 

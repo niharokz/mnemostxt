@@ -11,8 +11,10 @@ package ar.nih.mnemostxt
 //    the permission screens, and the settings ShareActivity needs.
 //  - Opens the file a widget was tapped on (Widgets.kt): the request waits in a
 //    queue until the page takes it (MnemostxtAndroid.takeOpenRequests).
-//  - Switches the launcher icon between black and white (Preferences →
-//    This device → Launcher icon): two activity aliases, one enabled.
+//  - Switches the launcher icon between light and dark (Preferences →
+//    This device → Logo): two activity aliases, one enabled (light by default).
+//  - Draws PDF pages with Android's own renderer for the viewer (pdfOpen,
+//    pdfPage), off the UI thread, for files inside the notes folder only.
 //  - Locks with the phone's own lock (fingerprint, face, PIN, pattern) when
 //    Preferences → This device → Lock is on: at start, and after the app was
 //    in the background for the chosen number of minutes. mnemostxt stores no
@@ -278,6 +280,18 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun refreshWidgets() = Widgets.updateAll(this@MainActivity)
 
+    /** PDF: opens a file of the notes folder; answers with its page count (or null). */
+    @JavascriptInterface
+    fun pdfOpen(callId: Int, path: String) = pdfWork.execute {
+      answer(callId, try { pdf(path)?.pageCount?.toString() } catch (e: Exception) { null })
+    }
+
+    /** PDF: one page as a PNG data: URL, `width` pixels wide (or null). */
+    @JavascriptInterface
+    fun pdfPage(callId: Int, path: String, index: Int, width: Int) = pdfWork.execute {
+      answer(callId, try { renderPage(path, index, width) } catch (e: Exception) { null })
+    }
+
     /** The launcher icon: "black" or "white" (activity aliases added by scripts/android-prepare.py). */
     @JavascriptInterface
     fun setIcon(which: String) = runOnUiThread { switchIcon(which == "white") }
@@ -298,6 +312,42 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  // ── PDF pages (the viewer) ───────────────────────────────────────────────
+
+  private val pdfWork = java.util.concurrent.Executors.newSingleThreadExecutor()
+  private var pdfPath: String? = null
+  private var pdfFile: android.os.ParcelFileDescriptor? = null
+  private var pdfDoc: android.graphics.pdf.PdfRenderer? = null
+
+  /** The renderer for `path` (one file open at a time; only inside the notes folder). */
+  private fun pdf(path: String): android.graphics.pdf.PdfRenderer? {
+    if (!insideNotes(path)) return null
+    if (pdfPath == path && pdfDoc != null) return pdfDoc
+    try { pdfDoc?.close() } catch (e: Exception) {}
+    try { pdfFile?.close() } catch (e: Exception) {}
+    pdfDoc = null
+    pdfFile = android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+    pdfDoc = android.graphics.pdf.PdfRenderer(pdfFile!!)
+    pdfPath = path
+    return pdfDoc
+  }
+
+  private fun renderPage(path: String, index: Int, width: Int): String? {
+    val doc = pdf(path) ?: return null
+    if (index < 0 || index >= doc.pageCount) return null
+    doc.openPage(index).use { page ->
+      val w = width.coerceIn(200, 3000)
+      val h = (w.toLong() * page.height / page.width.coerceAtLeast(1)).toInt().coerceIn(1, 6000)
+      val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+      bmp.eraseColor(Color.WHITE)
+      page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+      val out = java.io.ByteArrayOutputStream()
+      bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+      bmp.recycle()
+      return "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    }
+  }
+
   /**
    * Shows one launcher entry, IconBlack or IconWhite (both open this activity).
    * Only changes what differs, so starting the app never makes the launcher
@@ -312,7 +362,7 @@ class MainActivity : TauriActivity() {
       try {
         val now = pm.getComponentEnabledSetting(c)
         val isOn = now == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-          (now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && alias == "IconBlack")
+          (now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && alias == "IconWhite") // light by default (0.1.1)
         if (isOn != on) pm.setComponentEnabledSetting(c, state, PackageManager.DONT_KILL_APP)
       } catch (e: Exception) {
         // no such alias in this build

@@ -390,9 +390,6 @@ func (v *Vault) Remove(rel string) error {
 	if err != nil {
 		return err
 	}
-	if !strings.HasPrefix(c, v.App+"/") {
-		return httpx.Errorf(http.StatusForbidden, "DENIED", "%s is not in the app folder", c)
-	}
 	st, err := os.Lstat(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -402,6 +399,10 @@ func (v *Vault) Remove(rel string) error {
 	}
 	if st.IsDir() {
 		return httpx.Errorf(http.StatusBadRequest, "INVALID", "%s is a folder", c)
+	}
+	// the app's own files, or an empty file (a new tab's note that was left empty)
+	if !strings.HasPrefix(c, v.App+"/") && !(st.Mode().IsRegular() && st.Size() == 0) {
+		return httpx.Errorf(http.StatusForbidden, "DENIED", "%s is not in the app folder and not empty", c)
 	}
 	return ioErr(os.Remove(p), c)
 }

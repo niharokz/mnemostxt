@@ -6,10 +6,14 @@
 //! base64, no JSON), which keeps opening big files fast. Android, and any web
 //! view that cannot send raw bytes, uses the base64 pair read_file / write_file.
 
+#[cfg(desktop)]
+mod capture;
 mod files;
 #[cfg(desktop)]
 mod folders;
 mod guard;
+#[cfg(desktop)]
+mod logo;
 mod search;
 mod session;
 #[cfg(desktop)]
@@ -304,6 +308,41 @@ async fn tray_set(app: AppHandle, enabled: bool) -> Res<()> {
     }
 }
 
+/// The app's icon (Preferences → This device → Logo): window, tray and, on
+/// Linux, the menu icon. `rgba` is the picture, size × size, base64.
+#[tauri::command]
+async fn set_logo(app: AppHandle, dark: bool, rgba: String, size: u32) -> Res<()> {
+    #[cfg(desktop)]
+    return logo::set(&app, dark, &rgba, size);
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, dark, rgba, size);
+        Ok(())
+    }
+}
+
+/// Quick capture's hotkey (empty: off).
+#[tauri::command]
+async fn set_capture_key(app: AppHandle, key: String) -> Res<()> {
+    #[cfg(desktop)]
+    return capture::set_key(&app, &key);
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, key);
+        Err(err("INVALID", "no quick capture on this platform"))
+    }
+}
+
+/// Opens the quick capture window (File → Quick capture).
+#[tauri::command]
+async fn open_capture(app: AppHandle) -> Res<()> {
+    #[cfg(desktop)]
+    capture::open(&app);
+    #[cfg(not(desktop))]
+    let _ = app;
+    Ok(())
+}
+
 /// Ends the app (after the frontend saved its state); the window's close
 /// button may only hide it while the tray is on.
 #[tauri::command]
@@ -344,7 +383,8 @@ pub fn run() {
                     let _ = app.emit_to("main", "open-files", paths);
                 }
             }))
-            .plugin(tauri_plugin_window_state::Builder::default().build());
+            .plugin(tauri_plugin_window_state::Builder::default().with_denylist(&[capture::LABEL]).build())
+            .plugin(capture::plugin());
     }
 
     builder
@@ -380,6 +420,9 @@ pub fn run() {
             backup_delete,
             backup_list,
             tray_set,
+            set_logo,
+            set_capture_key,
+            open_capture,
             app_exit
         ])
         .run(context)

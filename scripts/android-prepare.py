@@ -232,13 +232,14 @@ def widgets():
         print("android-prepare: widgets added to the manifest")
 
 
-ICONS_MARK = "mnemostxt-icons-v1"
+ICONS_MARK = "mnemostxt-icons-v2"
+ICONS_OLD = "mnemostxt-icons-v1"  # 0.1.0: black was the default
 ICON_ALIASES = f"""
-        <!-- {ICONS_MARK}: the launcher icon, black or white (MainActivity.switchIcon) -->
+        <!-- {ICONS_MARK}: the launcher icon, light (default) or dark (MainActivity.switchIcon) -->
         <activity-alias
             android:name=".IconBlack"
             android:targetActivity=".MainActivity"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
@@ -251,7 +252,7 @@ ICON_ALIASES = f"""
         <activity-alias
             android:name=".IconWhite"
             android:targetActivity=".MainActivity"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_white"
             android:roundIcon="@mipmap/ic_launcher_white"
@@ -265,10 +266,16 @@ ICON_ALIASES = f"""
 
 
 def launcher_icons():
-    """MainActivity loses its own launcher entry; IconBlack (on) and IconWhite (off) give it one."""
+    """MainActivity loses its own launcher entry; IconWhite (on, light) and IconBlack (off, dark) give it one."""
     p = GEN / "app" / "src" / "main" / "AndroidManifest.xml"
     s = p.read_text()
     if ICONS_MARK in s:
+        return
+    if ICONS_OLD in s:  # made by 0.1.0's script: the light icon is the default now
+        start = s.index(f"<!-- {ICONS_OLD}")
+        end = s.rindex("</activity-alias>") + len("</activity-alias>")
+        p.write_text(s[:start] + ICON_ALIASES.strip() + s[end:])
+        print("android-prepare: launcher icons light/dark (light by default)")
         return
     m = re.search(r'<activity\b[^>]*android:name="\.MainActivity"[^>]*>(.*?)</activity>', s, flags=re.S)
     if not m:
@@ -283,7 +290,7 @@ def launcher_icons():
     if not n:
         die(f"no </application> in {p}")
     p.write_text(s)
-    print("android-prepare: launcher icons black/white (activity aliases)")
+    print("android-prepare: launcher icons light/dark (activity aliases)")
 
 
 APP_NAME = "MnemoTXT"  # the name people see (frontend/src/core/brand.js)

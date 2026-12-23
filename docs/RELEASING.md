@@ -86,6 +86,39 @@ A push that reaches GitLab but fails for another push address of `origin`
 (a mirror that is down) is a `!` warning, not a stop. Push it again later:
 `git push origin main` and `git push origin vX.Y.Z`.
 
+## Before the tag
+
+`release.sh` refuses to start, and changes nothing, unless:
+
+- the code being released is pushed and **its checks passed** on GitLab (it
+  waits when they are still running). The release commit and the tag do not
+  run the full checks again (`.gitlab-ci.yml`), so this is what makes a
+  release tested;
+- the **builder image** the release job uses (`mnemostxt-builder:N`) is on
+  this machine. If it is missing and `GTLB_DIR` (the gtlbrunner folder) is
+  set in `release.env`, it is built first with gtlbrunner, its builder capped
+  at `GTLB_IMAGE_CPUS` cores (log: `/tmp/mnemostxt-builder-image.log`).
+  Otherwise build it yourself: `cd <gtlbrunner> && ./build.sh -image mnemostxt`.
+
+## GitLab compute minutes
+
+GitLab's shared runners count compute minutes (free tier: 400 a month, reset
+on the 1st); your own runner counts nothing. Only the checks use shared
+runners, and only what is needed:
+
+| Pipeline | Shared-runner jobs |
+|---|---|
+| a code push | `versions`, `public`, `npm-audit`, `gitleaks` always; `frontend`, `app` (the largest, ~5 min), `server`, `govulncheck`, `web-image`, `cargo-audit` only when their part changed |
+| the release commit | `versions`, `public` |
+| the tag | `versions`, `release` (a few seconds); the build runs on your runner |
+
+A newer push cancels the checks of an older one. Where the minutes went:
+
+```sh
+sh scripts/ci-usage.sh               # this month, per job and per pipeline
+sh scripts/ci-usage.sh 2026-11-01    # since a day
+```
+
 ## Deploy the web app
 
 `release.sh` deploys after a release; to deploy again by hand (the version

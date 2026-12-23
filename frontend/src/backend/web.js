@@ -1,7 +1,7 @@
 // Backend for the web build: the Go server (server/) behind a sign-in. Paths are
 // relative to the server's notes folder ("" is the root); nothing outside it is
 // reachable. Session state and unsaved-edit backups stay in this browser;
-// scratch files (new tabs) go to the server like on every other device.
+// new tabs' notes go to the inbox on the server like on every other device.
 // The demo account (MNEMOSTXT_DEMO_USER) sees a read-only sample folder.
 import { BackendError } from './errors.js';
 
@@ -49,7 +49,7 @@ export async function createWebBackend() {
     readOnly: !!info.read_only,
     isDemo: !!info.demo,
     appDir: info.app_dir,
-    deviceName: 'web',
+    deviceName: info.device_name || 'web', // MNEMOSTXT_DEVICE
     home: null,
     notesRoot: '',
     notesName: info.notes_name || 'notes',

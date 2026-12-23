@@ -1,6 +1,7 @@
 // The tab strip: one tab per open file. ● marks unsaved edits, middle-click
 // closes, drag reorders, right-click has the Notepad++ tab menu.
 import { contextMenu, toast } from './dialogs.js';
+import { join } from '../core/paths.js';
 import { h, icon } from './dom.js';
 import { compareWith, compareWithSaved } from './compareView.js';
 
@@ -20,7 +21,7 @@ export class Tabs {
       const dirty = app.dirty(d);
       const tab = h('div.tab', {
         role: 'tab', 'aria-selected': String(d === app.active), draggable: 'true', title: d.path || d.untitled,
-        class: [d === app.active && 'active', dirty && 'dirty', d.conflict && 'warn', !d.path && 'untitled'].filter(Boolean).join(' '),
+        class: [d === app.active && 'active', d === app.other && 'shown', dirty && 'dirty', d.conflict && 'warn', !d.path && 'untitled'].filter(Boolean).join(' '),
         onclick: () => app.activate(d),
         onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); app.closeDoc(d); } },
         oncontextmenu: (e) => { e.preventDefault(); this.menu(e.clientX, e.clientY, d); },
@@ -37,8 +38,19 @@ export class Tabs {
       h('span.tab-name', {}, app.displayName(d)),
       h('button.tab-x', { 'aria-label': 'Close', tabindex: '-1', onclick: (e) => { e.stopPropagation(); app.closeDoc(d); } }, h('span.dot'), icon('x')));
       return tab;
-    }), h('button.tab-new.ghost.icon', { title: 'New (Ctrl+N)', 'aria-label': 'New file', onclick: () => app.newDoc() }, icon('plus')));
+    }), h('button.tab-new.ghost.icon', { title: 'New (Ctrl+N); right-click: from a template', 'aria-label': 'New file', onclick: () => app.newDoc(), oncontextmenu: (e) => { e.preventDefault(); this.newMenu(e.clientX, e.clientY); } }, icon('plus')));
     this.el.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // The + button's right-click menu: a new tab, or one from a template.
+  async newMenu(x, y) {
+    const app = this.app;
+    const items = [{ label: 'New', keys: 'Ctrl+N', run: () => app.newDoc() }];
+    const dir = app.backend.notesRoot != null ? join(app.backend.notesRoot, app.settings.get('templatesFolder')) : null;
+    const list = dir != null && (await app.backend.stat(dir).catch(() => null)) ? (await app.backend.list(dir).catch(() => [])).filter((i) => !i.dir && !i.name.startsWith('.')) : [];
+    if (list.length) items.push('-', ...list.slice(0, 30).map((i) => ({ label: i.name, run: () => app.newFromTemplate(join(dir, i.name)) })));
+    else items.push({ label: 'New from template…', run: () => app.newFromTemplate() });
+    contextMenu(x, y, items);
   }
 
   menu(x, y, d) {
@@ -54,6 +66,7 @@ export class Tabs {
       { label: 'Reload from disk', disabled: !d.path, run: () => app.reload(d) },
       '-',
       ...(app.mobile || d.kind !== 'text' ? [] : [
+        { label: app.paneOf(d) === 1 ? 'Move to left pane' : 'Open in other pane', run: () => app.toOtherPane(d) },
         { label: 'Compare with…', run: () => compareWith(app, d) },
         { label: 'Compare with saved version', disabled: !d.path, run: () => compareWithSaved(app, d) },
         '-',

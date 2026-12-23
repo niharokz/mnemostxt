@@ -4,6 +4,7 @@ import { allThemes } from '../core/themes.js';
 import { ENCODINGS } from '../core/encoding.js';
 import { contextMenu } from './dialogs.js';
 import { h } from './dom.js';
+import { vimMode } from '../editor/vim.js';
 
 export class StatusBar {
   constructor(app, ui) {
@@ -58,6 +59,10 @@ export class StatusBar {
       right.push(this.item(d.encoding, { title: 'Encoding', onclick: (e) => this.encodingMenu(e) }));
       right.push(this.item(d.eol, { title: 'Line endings', onclick: (e) => this.eolMenu(e) }));
       right.push(this.item(d.langName || 'Plain text', { title: 'Language', onclick: () => this.ui.pickLanguage() }));
+      // vim mode on this device: click to turn it on or off
+      const vimOn = s.vim;
+      const mode = vimOn ? vimMode(app.view) : null;
+      right.push(this.item(vimOn ? `VIM${mode ? ' ' + mode : ''}` : 'Vim', { cls: vimOn ? 'vim on' : 'vim muted', title: vimOn ? 'Vim mode is on (click to turn it off)' : 'Turn vim mode on', onclick: () => app.settings.set({ vim: !vimOn }) }));
     } else if (d) {
       right.push(this.item(`${(d.size / 1024).toFixed(d.size < 10240 ? 1 : 0)} KB`, { cls: 'muted' }));
     }

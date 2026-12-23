@@ -68,12 +68,33 @@ export function icon(name, cls = 'i') {
 }
 
 // The mnemostxt mark (brackets, two lines and the dot), for the menu bar and dialogs.
+// The logo, light (default) or dark: Preferences → This device → Logo. It is
+// not tied to the theme. A light or dark tile with the mark, like the app icon.
+const LOGO = {
+  light: { bg: '#fafbfb', ring: '#2d5e5a', left: '#1a6a6b', right: '#188a7c', bars: '#5864d4', dot: '#f2742e' },
+  dark: { bg: '#0a0d11', ring: '#2d5e5a', left: '#1a6a6b', right: '#9de8d9', bars: '#a0acf8', dot: '#f2742e' },
+};
+let logoMode = 'light';
+export function logoSvg(mode = logoMode, size = 64) {
+  const c = LOGO[mode] || LOGO.light;
+  // the mark sits in a rounded tile; the border keeps a light tile visible on light panels
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14" fill="${c.bg}" stroke="${mode === 'light' ? '#d5dbe0' : '#1c242b'}" stroke-width="1.5"/><g transform="translate(9.6 9.6) scale(0.7)"><path d="M13.47 4.8H24.45L19.77 12.63H13.65V51.33H19.77L24.45 59.25H13.47L6 51.51V12.54Z" fill="${c.left}"/><path d="M39.57 4.8H50.37L58.11 12.54V51.51L50.37 59.25H39.57L44.25 51.33H50.37V12.63H44.25Z" fill="${c.right}"/><rect x="18.42" y="24.33" width="18.63" height="5.58" rx="2.79" fill="${c.bars}"/><rect x="18.42" y="35.49" width="15.75" height="5.58" rx="2.79" fill="${c.bars}"/><circle cx="42.81" cy="27.12" r="2.79" fill="${c.dot}"/></g></svg>`;
+}
 export function logo(size = 20) {
   const wrap = document.createElement('span');
   wrap.className = 'logo';
-  wrap.innerHTML = `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><path d="M13.47 4.8H24.45L19.77 12.63H13.65V51.33H19.77L24.45 59.25H13.47L6 51.51V12.54Z" fill="#1a6a6b"/><path d="M39.57 4.8H50.37L58.11 12.54V51.51L50.37 59.25H39.57L44.25 51.33H50.37V12.63H44.25Z" fill="#9de8d9"/><rect x="18.42" y="24.33" width="18.63" height="5.58" rx="2.79" fill="#a0acf8"/><rect x="18.42" y="35.49" width="15.75" height="5.58" rx="2.79" fill="#a0acf8"/><circle cx="42.81" cy="27.12" r="2.79" fill="#f2742e"/></svg>`;
+  wrap.dataset.size = size;
+  wrap.innerHTML = logoSvg(logoMode, size);
   return wrap;
 }
+// Redraws every logo on the page and the page's icon (web).
+export function setLogoMode(mode) {
+  logoMode = mode === 'dark' ? 'dark' : 'light';
+  for (const el of document.querySelectorAll('.logo')) el.innerHTML = logoSvg(logoMode, Number(el.dataset.size) || 20);
+  const link = document.querySelector('link[rel="icon"]');
+  if (link) { link.type = 'image/svg+xml'; link.href = 'data:image/svg+xml,' + encodeURIComponent(logoSvg(logoMode)); }
+}
+export const getLogoMode = () => logoMode;
 
 export const debounce = (fn, ms) => {
   let t;

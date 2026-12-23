@@ -4,7 +4,7 @@
 // that cannot send raw bytes, uses base64 (read_file / write_file).
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWindow, LogicalSize, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { fromBase64, toBase64 } from '../core/encoding.js';
 import { fromRust } from './errors.js';
@@ -116,6 +116,28 @@ export async function createTauriBackend() {
       const w = getCurrentWindow();
       await w.setFullscreen(!(await w.isFullscreen()));
     },
+    setFullscreen: mobile ? null : (on) => getCurrentWindow().setFullscreen(!!on),
+    // Mini window (F12): place and size, in physical pixels; always on top
+    getBounds: mobile ? null : async () => {
+      const w = getCurrentWindow();
+      const [p, s] = await Promise.all([w.outerPosition(), w.innerSize()]);
+      return { x: p.x, y: p.y, width: s.width, height: s.height, physical: true };
+    },
+    setBounds: mobile ? null : async (b) => {
+      const w = getCurrentWindow();
+      if (b.physical) await w.setSize(new PhysicalSize(b.width, b.height)); else await w.setSize(new LogicalSize(b.width, b.height));
+      if (b.x != null && b.y != null) await w.setPosition(new PhysicalPosition(b.x, b.y));
+    },
+    setOnTop: mobile ? null : (on) => getCurrentWindow().setAlwaysOnTop(!!on),
+    // the app's icon (Preferences → This device → Logo)
+    setLogo: mobile ? null : async (mode) => {
+      const { rgba, size } = await iconPixels(mode === 'dark' ? 'dark' : 'light');
+      await call('set_logo', { dark: mode === 'dark', rgba, size });
+    },
+    // quick capture (Ctrl+Alt+N by default): a hotkey that works from any app
+    setCaptureKey: mobile ? null : (key) => call('set_capture_key', { key: key || '' }),
+    openCapture: mobile ? null : () => call('open_capture'),
+    onCaptureSaved: mobile ? null : (fn) => listen('capture-saved', (e) => fn(e.payload)),
     quit: () => call('app_exit'),
   };
   if (mobile) {
@@ -141,3 +163,17 @@ export async function createTauriBackend() {
 }
 
 const norm = (p) => String(p).replace(/\\/g, '/');
+
+// The logo picture (public/logo-light.png, logo-dark.png) as raw pixels, base64.
+async function iconPixels(mode) {
+  const size = 128;
+  // an <img>, not fetch(): the window's content policy allows images from the app, not requests
+  const img = new Image();
+  img.src = `./logo-${mode}.png`;
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, size, size);
+  return { rgba: toBase64(new Uint8Array(g.getImageData(0, 0, size, size).data.buffer)), size };
+}

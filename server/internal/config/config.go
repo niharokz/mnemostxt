@@ -18,6 +18,7 @@ type Config struct {
 	Listen      string // MNEMOSTXT_LISTEN, default :8080
 	Notes       string // MNEMOSTXT_NOTES, the notes folder (container: /notes)
 	NotesName   string // MNEMOSTXT_NOTES_NAME, shown in the sidebar, default "notes"
+	DeviceName  string // MNEMOSTXT_DEVICE, the web app's device name (new notes <device>_01.md, history), default "web"
 	State       string // MNEMOSTXT_STATE, writable folder for bans (container: /state)
 	AppDir      string // MNEMOSTXT_APP_DIR, the app folder inside the notes folder, default logs/mnemostxt
 	User        string // MNEMOSTXT_USER
@@ -62,6 +63,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		Listen:      get("MNEMOSTXT_LISTEN", ":8080"),
 		Notes:       get("MNEMOSTXT_NOTES", "/notes"),
 		NotesName:   get("MNEMOSTXT_NOTES_NAME", "notes"),
+		DeviceName:  deviceName(get("MNEMOSTXT_DEVICE", "web")),
 		State:       get("MNEMOSTXT_STATE", "/state"),
 		AppDir:      get("MNEMOSTXT_APP_DIR", "logs/mnemostxt"),
 		User:        get("MNEMOSTXT_USER", ""),
@@ -116,3 +118,26 @@ func Load(getenv func(string) string) (*Config, error) {
 
 // Getenv is os.Getenv, for main.
 var Getenv = os.Getenv
+
+// deviceName keeps letters, digits and dashes ("my server" -> "my-server"), like the apps do.
+func deviceName(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, c := range strings.TrimSpace(s) {
+		if c < 128 && (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			b.WriteRune(c)
+			dash = false
+		} else if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	out := strings.TrimRight(b.String(), "-")
+	if len(out) > 40 {
+		out = out[:40]
+	}
+	if out == "" {
+		return "web"
+	}
+	return out
+}

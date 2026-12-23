@@ -164,6 +164,14 @@ func TestRemoveOnlyInAppDir(t *testing.T) {
 	if err := v.Remove("note.md"); code(err) != "DENIED" {
 		t.Fatalf("removed a note: %v", err)
 	}
+	// an empty note (a new tab left empty) may go
+	_, _ = v.Write("inbox/web_01.md", []byte{}, -1)
+	if err := v.Remove("inbox/web_01.md"); err != nil {
+		t.Fatalf("empty note not removed: %v", err)
+	}
+	if st, _ := v.Stat("inbox/web_01.md"); st != nil {
+		t.Fatal("empty note still there")
+	}
 	if err := v.Remove("logs/app/scratch"); code(err) != "INVALID" {
 		t.Fatalf("removed a folder: %v", err)
 	}

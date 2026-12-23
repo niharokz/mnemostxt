@@ -92,6 +92,7 @@ export function showSettings(app, ui, first = 'appearance') {
       sw('indentWithTabs', 'Indent with tabs'),
       sw('autoCloseBrackets', 'Auto-close brackets and quotes'),
       sw('spellcheck', 'Check spelling', 'Uses the spell checker of the browser or the system web view, where there is one'),
+      sw('vim', 'Vim mode', 'Vim key bindings in the editor (not in Compare). Ctrl+S, Ctrl+W and Ctrl+Tab stay the app\'s; :w saves, :q closes, :wq both. The status bar turns it on and off too. This device only.'),
       row('New file line endings', seg('newFileEol', [['LF', 'LF'], ['CRLF', 'CRLF']])),
       sw('trimTrailingWhitespaceOnSave', 'Trim trailing whitespace on save'),
       sw('insertFinalNewlineOnSave', 'End files with a newline on save'),
@@ -101,10 +102,9 @@ export function showSettings(app, ui, first = 'appearance') {
       row('Autosave', seg('autosave', [['notes', 'Notes folder'], ['all', 'All files'], ['off', 'Off']]), 'Unsaved edits are always kept and restored on restart'),
       row('Autosave delay (ms)', num('autosaveDelayMs', 200, 60000, 100)),
       row('Keep unsaved edits after (ms)', num('backupDelayMs', 200, 10000, 100), 'How soon edits are copied for restore after a crash or restart'),
-      row('Scratch folder', text('scratchFolder', { pattern: /^[\w.-]+(\/[\w.-]+)*$/ }), `New tabs are kept in ${be.notesName}/${appDirOf(be)}/<this> until you save them somewhere`),
+      row('Inbox', text('inbox', { pattern: /^[\w .-]+(\/[\w .-]+)*$/ }), `Inside ${be.notesName}. A new tab is ${app.store.device}_01, ${app.store.device}_02 … and is saved as you type to <this>/${app.store.device}_01.md (the lowest free number). Quick capture, pasted images${be.kind === 'android' ? ' and Share' : ''} go here too.`),
       row('Versions kept per note', num('historyKept', 0, 500), `File → History. Copies live in ${be.notesName}/${appDirOf(be)}/history; 0 turns history off`),
       row('At most one version every (minutes)', num('historyMinutes', 0, 1440)),
-      row('Scratch file extension', text('scratchExtension', { pattern: /^[A-Za-z0-9]{1,10}$/ }), 'scratch_<device>_<date-time>.<extension>; picking a language changes it'),
     ],
     files: () => [
       be.setNotesRoot
@@ -114,8 +114,10 @@ export function showSettings(app, ui, first = 'appearance') {
       h('label.f', {}, h('span', {}, 'Hidden names (one per line)'),
         h('textarea', { rows: 3, spellcheck: 'false', onchange: (e) => s.set({ hidden: e.target.value.split(/[\n,]/).map((x) => x.trim()).filter(Boolean) }) }, s.get('hidden').join('\n'))),
       row("Today's note folder", text('dailyFolder', { pattern: /^[\w .-]+(\/[\w .-]+)*$/ }), `Notes → Today's note opens ${be.notesName}/<this>/<date>.md (the template is "dailyTemplate" in settings.json)`),
+      row('Templates folder', text('templatesFolder', { pattern: /^[\w .-]+(\/[\w .-]+)*$/ }), `File → New from template (or right-click +): a file of ${be.notesName}/<this>, saved in the inbox. {date} {time} {device} {title} are filled in, in its name and text; {title} is asked for.`),
       sw('confirmDelete', 'Confirm before moving to trash'),
       row('Keep trash for (days)', num('trashDays', 1, 3650), 'Settings → Empty trash removes older items'),
+      row('Open plain above (MB)', num('plainAboveMB', 1, 50), 'Larger files open faster: no highlighting, folding or word wrap'),
       row('Open read-only above (MB)', num('readOnlyAboveMB', 1, 50)),
       row('Check open files for changes every (s)', num('diskCheckSeconds', 5, 3600)),
       row('Recently closed files kept', num('recentlyClosedKept', 0, 200)),
@@ -218,8 +220,8 @@ export function showSettings(app, ui, first = 'appearance') {
       const appDir = h('input', { value: appDirOf(be), spellcheck: 'false', autocapitalize: 'off', placeholder: DEFAULT_APP_DIR });
       out.push(
         h('p.muted', {}, 'These two are kept on this device only (next to the notes folder path).'),
-        row('Device name', name, 'Shown in scratch file names (scratch_<device>_…) and the state folder'),
-        row('App folder', appDir, `Inside the notes folder. Holds settings.json, trash, scratch and state. Use the same on every device (default ${DEFAULT_APP_DIR}).`),
+        row('Device name', name, `New tabs are named after it (${app.store.device}_01.md in the inbox); also the state folder and history`),
+        row('App folder', appDir, `Inside the notes folder. Holds settings.json, trash, history and state. Use the same on every device (default ${DEFAULT_APP_DIR}).`),
         h('div.row', {}, h('span.grow'), h('button.primary', { type: 'button', onclick: async () => {
           try {
             await be.setDeviceConfig({ deviceName: name.value.trim(), appDir: appDir.value.trim() || DEFAULT_APP_DIR });
@@ -230,11 +232,19 @@ export function showSettings(app, ui, first = 'appearance') {
           } catch (e) { alert('Not saved', e.message); }
         } }, 'Save device settings')));
     } else if (be.kind === 'web') {
-      out.push(row('App folder', h('span.muted', {}, appDirOf(be)), 'Set on the server (MNEMOSTXT_APP_DIR)'));
+      out.push(row('Device name', h('span.muted', {}, be.deviceName), 'Set on the server (MNEMOSTXT_DEVICE): new tabs are ' + app.store.device + '_01.md'),
+        row('App folder', h('span.muted', {}, appDirOf(be)), 'Set on the server (MNEMOSTXT_APP_DIR)'));
     }
+    // the logo on this device, not tied to the theme
+    out.push(row('Logo', seg('logo', [['light', 'Light'], ['dark', 'Dark']]), be.kind === 'android'
+      ? 'The icon on the home screen and in the app list, and in the app. Some launchers take a few seconds to show the new one.'
+      : be.kind === 'desktop'
+        ? `In the app, the window and the tray${be.platform === 'linux' ? ', and the menu icon (a copy in ~/.local/share/icons; some menus show it after you sign in again)' : ''}. The installed shortcut keeps the light one.`
+        : 'In the app and the browser tab.'));
     if (be.kind === 'desktop' && be.setTray) {
       out.push(h('h3', {}, 'Desktop'),
         sw('keepInTray', 'Keep running in the tray', 'Closing the window hides it; files then open instantly. Quit from the tray icon or File → Exit. Linux needs libayatana-appindicator3-1.'),
+        row('Quick capture key', text('captureKey', { placeholder: 'Ctrl+Alt+N' }), `Works from any app while ${APP_NAME} runs (keep it in the tray): a small window, Ctrl+Enter saves a new note in the inbox. Empty = off.${be.platform === 'linux' ? ' Needs X11 (not Wayland).' : ''}`),
         h('p.muted', {}, be.platform === 'windows'
           ? `Open with: right-click a .txt or .md file → Open with → ${APP_NAME} (the installer registers it).`
           : 'From a terminal: mnemostxt file.txt, or add  alias m=mnemostxt  to ~/.bashrc and use  m file.txt.'));
@@ -245,14 +255,13 @@ export function showSettings(app, ui, first = 'appearance') {
       a.hasAllFilesAccess().then((ok) => { access.textContent = ok ? 'Allowed' : 'Not allowed'; access.className = ok ? 'ok' : 'bad'; });
       out.push(h('h3', {}, 'Android'),
         row('All files access', h('div.row', {}, access, h('button', { type: 'button', onclick: () => a.openAllFilesSettings() }, 'Open system settings')), 'Needed to read and write your notes folder in shared storage'),
-        row(`Share to ${APP_NAME} saves in`, text('androidInbox', { pattern: /^[\w .-]+(\/[\w .-]+)*$/ }), `Inside ${be.notesName}. Shared text becomes <date>_<time>.md; shared files keep their names.`),
+        row(`Share to ${APP_NAME} saves in`, h('span.muted', {}, `${be.notesName}/${s.get('inbox')}`), 'The inbox (Preferences → Saving). Shared text becomes <date>_<time>.md; shared files keep their names.'),
         sw('androidLock', 'Lock with fingerprint, face or screen lock', `Uses the phone's own lock; nothing is stored by ${APP_NAME}`, async (on) => {
           if (on && !(await a.lockAvailable())) { s.set({ androidLock: false }); alert('No screen lock', 'Set a screen lock (PIN, pattern or password) in the phone settings first.'); }
         }),
         row('Lock after (minutes in background)', num('androidLockAfterMinutes', 0, 1440), '0 = every time you come back'),
         sw('androidSecure', 'Hide in Recents and block screenshots', 'The app switcher shows a blank card and the screen cannot be captured'),
         row('App permissions', h('button', { type: 'button', onclick: () => a.openAppSettings() }, 'Open app info')),
-        row('Launcher icon', seg('androidIcon', [['black', 'Black'], ['white', 'White']]), 'The icon on the home screen and in the app list. Some launchers take a few seconds to show the new one.'),
         h('p.muted', {}, `Widgets: long-press the home screen → Widgets → ${APP_NAME}. Recent files (2×2, 3×2, 4×2), Pinned note (2×2, 4×2) and Quick capture (4×1); long-press a widget (or tap its title) for its theme, opacity, text size, font and folder or note.`));
     }
     out.push(h('p.muted.set-foot', {}, `Settings: ${be.notesName}/${appDirOf(be)}/settings.json · ${APP_NAME} ${be.version}`));

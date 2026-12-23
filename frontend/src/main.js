@@ -12,6 +12,7 @@ import { App } from './ui/app.js';
 import { Shell } from './ui/shell.js';
 import { showLogin } from './ui/login.js';
 import { h } from './ui/dom.js';
+import { toast } from './ui/dialogs.js';
 import { APP_NAME } from './core/brand.js';
 
 // Web: the installed app opens offline and can be a share target (public/sw.js).
@@ -54,6 +55,12 @@ async function start() {
   }
   registerWorker(backend);
   if (backend.kind === 'web' && !backend.signedIn) { showLogin(backend); return; }
+  // the quick capture window (desktop hotkey) is a page of its own
+  if (new URLSearchParams(location.search).has('capture') && backend.kind === 'desktop') {
+    const { startCapture } = await import('./ui/capture.js');
+    await startCapture(backend);
+    return;
+  }
 
   const settings = new Settings(backend);
   const app = new App(backend, settings);
@@ -67,10 +74,14 @@ async function start() {
   app.applyLook();
   app.syncDevice();
   await app.loadSession();
+  await app.migrateScratch(); // 0.1.1: this device's scratch files become inbox notes
+  await app.checkPins();
 
   const shell = new Shell(app);
   await shell.tree.renderAll();
   await app.restore();
+  // a note saved by quick capture shows up in the sidebar
+  backend.onCaptureSaved?.(({ path } = {}) => { app.refreshInbox(); app.inboxChanged(); if (path) toast(`Captured: ${path.split('/').pop()}`); });
   if (backend.startupFiles?.length) await shell.openPaths(backend.startupFiles);
   // mnemostxt --diff left right (also from a second launch, e.g. git difftool)
   const compare = ([a, b] = []) => { if (a && b) openCompare(app, { left: { path: a }, right: { path: b } }); };

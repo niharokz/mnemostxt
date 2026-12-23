@@ -16,6 +16,9 @@
 #      filled in, version files agree, nothing private in the repo
 #   2. bump: VERSION, package.json/-lock, Cargo.toml/.lock, tauri.conf.json;
 #      CHANGELOG "Unreleased" becomes "[X.Y.Z] - today"
+#   2b. the code being released passed its own checks on GitLab (the commit
+#      before the release commit); the builder image is on this machine
+#      (built first, CPU-capped, when GTLB_DIR is set in release.env)
 #   3. commit and push main, wait for its check pipeline to pass
 #   4. tag vX.Y.Z and push it, wait for the release pipeline (deb, exe, apk);
 #      every GitLab job is shown as it starts and ends, and the release
@@ -154,6 +157,39 @@ elif [ "$DEPLOY" = 1 ]; then
   DEPLOY=0
 fi
 
+# The code must have passed its checks: GitLab runs the full checks on code
+# pushes, but only the cheap ones on the release commit and the tag
+# (.gitlab-ci.yml), so a release is only made from a pushed, checked HEAD.
+HEAD_SHA=$(git rev-parse HEAD) HEAD_WAIT=0
+if [ "$CONT" = 0 ]; then
+  [ "$ahead" -eq 0 ] || fail "$ahead commit(s) not pushed yet: git push origin $MAIN_BRANCH, let its pipeline pass, then release"
+  hp=$(api "/pipelines?ref=$MAIN_BRANCH&sha=$HEAD_SHA&per_page=1" | json "j[0]['status'] if j else ''") || hp=""
+  case "$hp" in
+    success) ok "the code passed its checks ($(git rev-parse --short HEAD))" ;;
+    running|pending|created|waiting_for_resource|preparing) ok "the code's checks are still running: waiting for them first"; HEAD_WAIT=1 ;;
+    "") fail "GitLab has no pipeline for $(git rev-parse --short HEAD): push it and let its checks pass first" ;;
+    *) fail "the checks of $(git rev-parse --short HEAD) $hp: fix that first ($WEB/-/pipelines?ref=$MAIN_BRANCH)" ;;
+  esac
+fi
+
+# The release job runs in the builder image on this machine. Without it the
+# tag is pushed and the build fails at once (it happened with 0.1.0), so it is
+# checked here, before anything changes, and built first when it is missing.
+BUILDER_IMAGE=$(sed -n 's/^  image: \(mnemostxt-builder:[0-9][0-9]*\).*/\1/p' .gitlab-ci.yml | head -1)
+NEED_IMAGE=0
+if [ -z "$BUILDER_IMAGE" ]; then
+  warn "no mnemostxt-builder image named in .gitlab-ci.yml"
+elif ! command -v docker >/dev/null; then
+  warn "docker is not here: cannot check the builder image $BUILDER_IMAGE (release from the runner's machine)"
+elif docker image inspect "$BUILDER_IMAGE" >/dev/null 2>&1; then
+  ok "builder image $BUILDER_IMAGE is here"
+elif [ -n "${GTLB_DIR:-}" ] && [ -x "$GTLB_DIR/build.sh" ]; then
+  warn "builder image $BUILDER_IMAGE is missing: it is built first (about 15 min, CPU-capped)"
+  NEED_IMAGE=1
+else
+  fail "builder image $BUILDER_IMAGE is missing on this machine. Build it (cd <gtlbrunner> && ./build.sh -image mnemostxt) or set GTLB_DIR=<gtlbrunner folder> in $PRIVATE_ENV and release.sh builds it. Nothing was changed."
+fi
+
 if [ "$DRY" = 1 ]; then ok "dry run: nothing changed"; report; exit 0; fi
 if [ "$YES" != 1 ]; then
   if [ "$CONT" = 1 ]; then what="wait for the build, check$([ "$DEPLOY" = 1 ] && echo ', deploy')"; else what="commit, push, tag, build$([ "$DEPLOY" = 1 ] && echo ', deploy')"; fi
@@ -237,6 +273,24 @@ print("\n".join(out))
     sleep "$POLL_SECONDS"
   done
 }
+
+# ── 2b. before anything changes ─────────────────────────────────────────────
+if [ "$NEED_IMAGE" = 1 ]; then
+  step "Builder image $BUILDER_IMAGE"
+  log=/tmp/mnemostxt-builder-image.log
+  note "building with gtlbrunner (log: $log)"
+  # the image build gets at most GTLB_IMAGE_CPUS cores (default 3 of nimory's 6)
+  if docker buildx inspect --bootstrap "$WEB_BUILDER" >/dev/null 2>&1; then
+    docker update --cpus "${GTLB_IMAGE_CPUS:-3}" "buildx_buildkit_${WEB_BUILDER}0" >/dev/null 2>&1 || warn "could not cap the image builder's CPU"
+  fi
+  (cd "$GTLB_DIR" && ./build.sh -image mnemostxt) > "$log" 2>&1 || fail "building $BUILDER_IMAGE failed (tail -30 $log). Nothing was changed."
+  docker image inspect "$BUILDER_IMAGE" >/dev/null 2>&1 || fail "gtlbrunner finished, but $BUILDER_IMAGE is still missing (tail -30 $log). Nothing was changed."
+  ok "builder image $BUILDER_IMAGE built"
+fi
+if [ "$HEAD_WAIT" = 1 ]; then
+  step "Checks of the code"
+  wait_pipeline "$MAIN_BRANCH" "$HEAD_SHA" "code checks"
+fi
 
 if [ "$CONT" = 0 ]; then
 # ── 2. bump ─────────────────────────────────────────────────────────────────

@@ -93,7 +93,7 @@ func (s *Server) routes() {
 		if v != s.vault {
 			name = "demo"
 		}
-		httpx.JSON(w, http.StatusOK, map[string]any{"version": s.version, "notes_name": name, "app_dir": v.App, "read_only": v.ReadOnly, "demo": v != s.vault})
+		httpx.JSON(w, http.StatusOK, map[string]any{"version": s.version, "notes_name": name, "app_dir": v.App, "read_only": v.ReadOnly, "demo": v != s.vault, "device_name": s.cfg.DeviceName})
 		return nil
 	})
 	rt.Handle("GET /api/list", func(w http.ResponseWriter, r *http.Request) error {

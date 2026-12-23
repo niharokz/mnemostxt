@@ -50,47 +50,51 @@ export const DEFAULTS = Object.freeze({
   autosave: 'notes', // notes (files in the notes folder) | all | off
   autosaveDelayMs: 1000,
   backupDelayMs: 700, // how soon unsaved edits are copied for hot exit
-  scratchFolder: 'scratch', // new, never-saved tabs are kept here (inside the app folder)
-  scratchExtension: 'txt', // scratch_<device>_<date-time>.<this>
+  inbox: 'inbox', // new tabs (<device>_01.md…), quick capture, pasted images and Android's share target (relative to the notes folder)
+  scratchFolder: 'scratch', // 0.1.0 kept new tabs in <app folder>/<this>; each device moves its own to the inbox once
   historyKept: 10, // earlier versions kept per note (app folder/history); 0 = no history
   historyMinutes: 5, // at most one version per note this often
   // notes
   dailyFolder: 'daily', // "Today's note" lives here (relative to the notes folder): <this>/2026-11-17.md
   dailyTemplate: '# {date}\n\n', // text of a new daily note; {date} becomes the date
+  templatesFolder: 'templates', // File → New from template: its files, with {date} {time} {device} {title} filled in (name and text)
   // files
   showHidden: false,
   hidden: ['.git', '.trash', '.obsidian', '.stfolder', '.stversions', 'node_modules'],
   trashDays: 30,
   confirmDelete: true,
   markdownPreviewOnOpen: false,
+  plainAboveMB: 5, // larger files open without highlighting, folding or word wrap (faster)
   readOnlyAboveMB: 20, // larger files open read-only
   diskCheckSeconds: 15, // how often open files are checked for changes (web: at least 30)
   recentlyClosedKept: 20,
   // desktop
   keepInTray: false, // closing the window keeps mnemostxt in the tray, so files open instantly
+  captureKey: 'Ctrl+Alt+N', // quick capture from anywhere (needs mnemostxt running, e.g. in the tray); empty = off
+  logo: 'light', // the app's icon on this device: light | dark (not tied to the theme)
+  vim: false, // vim key bindings in the editor (not in Compare); Ctrl+S, Ctrl+W and Ctrl+Tab stay the app's
   compareOptions: {}, // Compare window: { rules: { case, ws, blank }, filter: all | diffs, context, wrap } (remembered)
   // Android
-  androidInbox: 'inbox', // where "Share to mnemostxt" saves (relative to the notes folder)
   androidLock: false, // ask for fingerprint, face or the screen lock
   androidLockAfterMinutes: 1, // …after this long in the background (0 = every time)
   androidSecure: false, // hide the app's content in Recents and block screenshots
-  androidIcon: 'black', // the launcher icon's background: black | white
   // per platform: { "linux": { … }, "windows": { … }, "android": { … }, "web": { … } }
   platforms: {},
 });
 
 // Always per platform: what looks or works differently on each system.
-export const PER_PLATFORM = new Set(['windowOpacity', 'panelOpacity', 'fontFamily', 'keepInTray', 'androidIcon']);
+export const PER_PLATFORM = new Set(['windowOpacity', 'panelOpacity', 'fontFamily', 'keepInTray', 'captureKey', 'logo', 'vim']);
 export const PLATFORM_LABEL = { linux: 'Linux', windows: 'Windows', android: 'Android', macos: 'macOS', web: 'the web app', demo: 'the demo' };
 
-const ENUMS = { autosave: ['notes', 'all', 'off'], newFileEol: ['LF', 'CRLF'], androidIcon: ['black', 'white'] };
+const ENUMS = { autosave: ['notes', 'all', 'off'], newFileEol: ['LF', 'CRLF'], logo: ['light', 'dark'] };
 const RANGES = {
   fontSize: [8, 40], mobileFontSize: [8, 40], lineHeight: [1, 3], tabSize: [1, 16], autosaveDelayMs: [200, 60000], backupDelayMs: [200, 10000],
-  trashDays: [1, 3650], windowOpacity: [0.2, 1], panelOpacity: [0, 1], readOnlyAboveMB: [1, 50], diskCheckSeconds: [5, 3600], recentlyClosedKept: [0, 200], androidLockAfterMinutes: [0, 1440],
+  trashDays: [1, 3650], windowOpacity: [0.2, 1], panelOpacity: [0, 1], plainAboveMB: [1, 50], readOnlyAboveMB: [1, 50], diskCheckSeconds: [5, 3600], recentlyClosedKept: [0, 200], androidLockAfterMinutes: [0, 1440],
   historyKept: [0, 500], historyMinutes: [0, 1440],
 };
 // Strings that become file or folder names: letters, digits, dot, dash, underscore and "/" between parts.
-const NAMEISH = { scratchFolder: /^[\w.-]+(\/[\w.-]+)*$/, scratchExtension: /^[A-Za-z0-9]{1,10}$/, androidInbox: /^[\w .-]+(\/[\w .-]+)*$/, dailyFolder: /^[\w .-]+(\/[\w .-]+)*$/ };
+const FOLDER = /^[\w .-]+(\/[\w .-]+)*$/;
+const NAMEISH = { scratchFolder: /^[\w.-]+(\/[\w.-]+)*$/, inbox: FOLDER, dailyFolder: FOLDER, templatesFolder: FOLDER };
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const LEGACY_THEME = { dark: 'nss-dark', light: 'nss-light' };
 
@@ -98,6 +102,8 @@ const LEGACY_THEME = { dark: 'nss-dark', light: 'nss-light' };
 export function sanitize(raw) {
   const out = { ...DEFAULTS };
   if (!isPlainObject(raw)) return out;
+  // 0.1.0 named the inbox androidInbox (Android only); it is everyone's now
+  if (!('inbox' in raw) && typeof raw.androidInbox === 'string') raw = { ...raw, inbox: raw.androidInbox };
   for (const [k, v] of Object.entries(raw)) {
     if (!(k in DEFAULTS)) { out[k] = v; continue; }
     const d = DEFAULTS[k];

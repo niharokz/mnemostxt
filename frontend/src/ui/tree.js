@@ -1,10 +1,13 @@
-// The folder tree: the notes folder (always first, pinned) plus any folders the
-// user opened. Folders load when expanded and collapse/expand like Sublime's
-// sidebar; the expanded set survives restarts. Drag a file onto a folder to move it.
+// The folder tree: Pinned (the notes folder first, then folders pinned on this
+// device; a pinned folder that is gone is dropped at start) and Opened (folders
+// opened this time; not kept after a restart). Folders load when expanded and
+// collapse/expand like Sublime's sidebar; the expanded set survives restarts.
+// Drag a file onto a folder to move it.
 import { basename, dirname, isInside, join } from '../core/paths.js';
 import { contextMenu, toast } from './dialogs.js';
 import { h, icon } from './dom.js';
 import { openCompare } from './compareView.js';
+import { compareFolders } from './folderCompare.js';
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const isConflictCopy = (name) => /\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]+/.test(name);
@@ -58,7 +61,11 @@ export class Tree {
     }
     if (added) this.persist();
     const frag = document.createDocumentFragment();
-    for (const r of roots) frag.append(await this.node({ name: r.name, dir: true }, r.path, 0, r));
+    const pinned = roots.filter((r) => r.pinned), opened = roots.filter((r) => !r.pinned);
+    if (opened.length || pinned.length > 1) frag.append(h('div.tree-sec', {}, 'Pinned'));
+    for (const r of pinned) frag.append(await this.node({ name: r.name, dir: true }, r.path, 0, r));
+    if (opened.length) frag.append(h('div.tree-sec', {}, 'Opened'));
+    for (const r of opened) frag.append(await this.node({ name: r.name, dir: true }, r.path, 0, r));
     this.el.replaceChildren(frag);
     this.markActive();
   }
@@ -215,7 +222,19 @@ export class Tree {
       // Compare: pick one file, then compare another one with it
       const left = app.compareLeft;
       if (left && left !== path) items.push({ label: `Compare with ${basename(left)}`, run: () => openCompare(app, { left: { path: left }, right: { path } }) });
-      items.push({ label: 'Select for compare', run: () => { app.compareLeft = path; toast(`${basename(path)} selected. Right-click another file → Compare with ${basename(path)}`, { ms: 4000 }); } }, '-');
+      items.push({ label: 'Select for compare', run: () => { app.compareLeft = path; toast(`${basename(path)} selected. Right-click another file → Compare with ${basename(path)}`, { ms: 4000 }); } });
+      if (app.split || app.docs.length) items.push({ label: 'Open in other pane', run: async () => { const d = await app.open(path, { focus: false }); if (d) app.toOtherPane(d); } });
+      items.push('-');
+    }
+    if (entry.dir) {
+      // Pin: stays in the sidebar on this device
+      if (path !== app.backend.notesRoot) items.push(app.isPinned(path) ? { label: 'Unpin', run: () => app.pin(path, false) } : { label: 'Pin to sidebar', run: () => app.pin(path, true) });
+      if (!app.mobile) {
+        const left = app.compareLeftDir;
+        if (left && left !== path) items.push({ label: `Compare with folder ${basename(left) || left}`, run: () => compareFolders(app, left, path) });
+        items.push({ label: 'Select folder for compare', run: () => { app.compareLeftDir = path; toast(`${basename(path) || path} selected. Right-click another folder → Compare with folder`, { ms: 4000 }); } });
+      }
+      items.push('-');
     }
     if (!root) {
       items.push({ label: 'Rename…', run: () => app.renamePath(path) });
@@ -225,6 +244,7 @@ export class Tree {
     items.push({ label: 'Copy path', run: () => navigator.clipboard?.writeText(path).then(() => toast('Path copied'), () => toast(path)) });
     items.push({ label: 'Refresh', run: () => this.refreshDir(dir) });
     if (root && !root.pinned) items.push('-', { label: 'Remove folder from sidebar', run: () => app.removeRoot(root.path) });
+    if (root && root.pinned && !root.notes) items.push('-', { label: 'Remove from sidebar (unpin)', run: () => app.pin(root.path, false) });
     contextMenu(x, y, items);
   }
 }
