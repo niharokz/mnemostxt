@@ -1,7 +1,7 @@
 // mnemostxt — start-up: pick the backend, sign in (web), choose the notes folder
 // (first run), load the shared settings, restore the last session, build the UI.
 // Kept short on purpose: the window shows the restored tabs as soon as possible.
-import { openCompare } from './ui/compareView.js';
+import { openCompare } from './ui/lazy.js';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-700.css';
 import './styles/nss-app.css';
@@ -13,6 +13,7 @@ import { Shell } from './ui/shell.js';
 import { showLogin } from './ui/login.js';
 import { h } from './ui/dom.js';
 import { toast } from './ui/dialogs.js';
+import { splitShared } from './core/inbox.js';
 import { APP_NAME } from './core/brand.js';
 
 // Web: the installed app opens offline and can be a share target (public/sw.js).
@@ -30,6 +31,9 @@ async function handleLaunchParams(app) {
   if (!title && !text && !url && !open) return;
   history.replaceState(null, '', location.pathname);
   if (open === 'daily') { await app.dailyNote(); return; }
+  // a shared web page: a note named after its title (0.1.2)
+  const link = url ? { url, selected: text.replace(url, '').trim() } : splitShared(text);
+  if (link && (url || /^\s*https?:/.test(text) || /https?:\S+\s*$/.test(text))) { await app.clipLink({ title, ...link }); return; }
   const body = [title && `# ${title}`, text, url && !text.includes(url) ? url : ''].filter(Boolean).join('\n\n');
   if (body) app.newDoc({ text: body + '\n' });
 }
@@ -78,7 +82,7 @@ async function start() {
   await app.checkPins();
 
   const shell = new Shell(app);
-  await shell.tree.renderAll();
+  shell.tree.renderAll(); // the sidebar fills in while the last note opens
   await app.restore();
   // a note saved by quick capture shows up in the sidebar
   backend.onCaptureSaved?.(({ path } = {}) => { app.refreshInbox(); app.inboxChanged(); if (path) toast(`Captured: ${path.split('/').pop()}`); });

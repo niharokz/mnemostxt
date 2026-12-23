@@ -15,8 +15,8 @@ import { dialogOpen } from './dialogs.js';
 import { canView } from './reader.js';
 import { APP_NAME } from '../core/brand.js';
 import { isMarkdown } from '../core/languages.js';
-import { compareFiles, compareWith, compareWithClipboard, compareWithSaved } from './compareView.js';
-import { compareFolders } from './folderCompare.js';
+import { compareFiles, compareWith, compareWithClipboard, compareWithSaved, compareFolders } from './lazy.js';
+import { quickFind, commandPalette } from './finder.js';
 
 export function buildCommands(app, ui) {
   const v = () => app.view;
@@ -44,7 +44,7 @@ export function buildCommands(app, ui) {
     { id: 'file.print', label: 'Print…', keys: ['Ctrl+P'], scope: 'app', run: () => ui.print(), when: () => app.backend.kind !== 'android' },
     { id: 'file.printView', label: 'Print the rendered note (PDF)…', keys: [], scope: 'app', run: () => ui.printRendered(), when: () => app.backend.kind !== 'android' && canView(app.active) },
     { id: 'file.exportHtml', label: 'Export as HTML…', keys: [], scope: 'app', run: () => ui.exportHtml(), when: () => app.active?.kind === 'text' && isMarkdown(app.active.path || app.active.untitled || '') },
-    { id: 'file.exit', label: 'Exit', keys: ['Alt+F4'], scope: 'app', run: async () => { if (app.ui.mini) await ui.toggleMini(false); await app.flush(); app.backend.quit?.(); }, when: () => desktop, passive: true },
+    { id: 'file.exit', label: 'Exit', keys: ['Alt+F4'], scope: 'app', run: async () => { await app.flush(); app.backend.quit?.(); }, when: () => desktop, passive: true },
     { id: 'tab.next', label: 'Next tab', keys: ['Ctrl+Tab', 'Ctrl+PageDown'], scope: 'app', run: () => app.nextTab(1) },
     { id: 'tab.prev', label: 'Previous tab', keys: ['Ctrl+Shift+Tab', 'Ctrl+PageUp'], scope: 'app', run: () => app.nextTab(-1) },
 
@@ -68,7 +68,7 @@ export function buildCommands(app, ui) {
     { id: 'edit.title', label: 'Proper Case', keys: [], run: ed(changeCase(caseOps.title)) },
     { id: 'edit.invert', label: 'iNVERT cASE', keys: [], run: ed(changeCase(caseOps.invert)) },
     { id: 'edit.toggleComment', label: 'Toggle single-line comment', keys: ['Ctrl+Q'], run: ed(toggleComment) },
-    { id: 'edit.comment', label: 'Single-line comment', keys: ['Ctrl+K'], run: ed(lineComment) },
+    { id: 'edit.comment', label: 'Single-line comment', keys: [], run: ed(lineComment) },
     { id: 'edit.uncomment', label: 'Single-line uncomment', keys: ['Ctrl+Shift+K'], run: ed(lineUncomment) },
     { id: 'edit.blockComment', label: 'Block comment', keys: ['Ctrl+Shift+Q'], run: ed(toggleBlockComment) },
     { id: 'edit.indent', label: 'Increase indent', keys: [], run: ed(indentMore) },
@@ -99,6 +99,7 @@ export function buildCommands(app, ui) {
     { id: 'search.replace', label: 'Replace…', keys: ['Ctrl+H'], run: ed((view) => { openSearchPanel(view); setTimeout(() => view.dom.querySelector('.cm-search input[name=replace]')?.focus(), 0); }) },
     { id: 'search.next', label: 'Find next', keys: ['F3'], run: ed(findNext) },
     { id: 'search.prev', label: 'Find previous', keys: ['Shift+F3'], run: ed(findPrevious) },
+    { id: 'search.quick', label: 'Quick find (notes and text)…', keys: ['Ctrl+K'], scope: 'app', run: () => quickFind(app), when: () => app.backend.notesRoot != null },
     { id: 'search.inFiles', label: 'Find in files…', keys: ['Ctrl+Shift+F'], scope: 'app', run: () => ui.showSearch() },
     { id: 'search.goto', label: 'Go to line…', keys: ['Ctrl+G'], run: ed(gotoLine) },
     { id: 'search.brace', label: 'Go to matching brace', keys: ['Ctrl+B'], run: ed(cursorMatchingBracket) },
@@ -132,7 +133,10 @@ export function buildCommands(app, ui) {
     { id: 'view.opacity', label: 'Window opacity…', keys: [], scope: 'app', run: () => ui.showSettings('appearance'), when: () => desktop },
 
     // Notes: links, daily note, encryption
+    { id: 'view.home', label: 'Home', keys: ['Alt+H'], scope: 'app', run: () => ui.showHome() },
     { id: 'note.daily', label: "Today's note", keys: ['Alt+D'], scope: 'app', run: () => app.dailyNote(), when: () => app.backend.notesRoot != null },
+    { id: 'note.move', label: 'Move to…', keys: ['Ctrl+M'], scope: 'app', run: () => app.moveTo(), when: () => !!app.active?.path && app.inNotes(app.active.path) && !app.backend.readOnly },
+    { id: 'note.health', label: 'Check notes…', keys: [], scope: 'app', run: () => import('./health.js').then((m) => m.healthCheck(app)), when: () => app.backend.notesRoot != null },
     { id: 'note.gotoFile', label: 'Go to file…', keys: ['Ctrl+Shift+O'], scope: 'app', run: () => ui.gotoFile(), when: () => app.backend.notesRoot != null },
     // Compare (desktop and web)
     { id: 'compare.files', label: 'Compare files…', keys: ['Ctrl+Alt+C'], scope: 'app', run: () => compareFiles(app), when: () => !app.mobile },
@@ -149,6 +153,7 @@ export function buildCommands(app, ui) {
     { id: 'note.lock', label: 'Lock encrypted notes', keys: [], scope: 'app', run: () => app.lockAll(), when: () => app.docs.some((d) => d.crypto) },
 
     // Settings and help
+    { id: 'help.palette', label: 'Command palette…', keys: ['Ctrl+Shift+P'], scope: 'app', run: () => commandPalette(app, ui) },
     { id: 'settings.open', label: 'Preferences…', keys: ['Ctrl+,'], scope: 'app', run: () => ui.showSettings() },
     { id: 'settings.file', label: 'Open settings.json', keys: [], scope: 'app', run: () => app.openSettingsFile() },
     { id: 'settings.notes', label: 'Notes folder…', keys: [], scope: 'app', run: () => app.chooseNotesRoot(), when: () => !!app.backend.setNotesRoot },

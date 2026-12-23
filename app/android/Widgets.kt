@@ -43,6 +43,7 @@ object Widgets {
   const val ACTION_OPEN = "ar.nih.mnemostxt.OPEN"
   const val EXTRA_PATH = "path"
   const val NEW_NOTE = "mnemostxt:new" // the page reads this as "new tab"
+  const val FIND = "mnemostxt:find" // …and this as Quick find
   private const val PREFS = "mnemostxt_widgets"
 
   /** The built-in themes of the app (frontend/src/core/themes.js): bg, fg, muted, accent. */
@@ -219,7 +220,7 @@ object Widgets {
 
 /** Base of every mnemostxt widget; `kind` picks the layout. */
 abstract class MnemostxtWidget : AppWidgetProvider() {
-  abstract val kind: String // recent | pinned | capture
+  abstract val kind: String // recent | pinned | capture | search
 
   override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
     for (id in ids) draw(ctx, manager, id)
@@ -241,12 +242,12 @@ abstract class MnemostxtWidget : AppWidgetProvider() {
     Widgets.prefs(ctx).edit().putString("w${id}_kind", kind).apply()
     val p = Widgets.palette(ctx, id)
     val v = when (kind) {
-      "capture" -> captureViews(ctx, id, p)
+      "capture", "search" -> captureViews(ctx, id, p)
       else -> listViews(ctx, id, p)
     }
     Widgets.frame(ctx, v, id, p)
     m.updateAppWidget(id, v)
-    if (kind != "capture") m.notifyAppWidgetViewDataChanged(id, R.id.mnemostxt_w_list)
+    if (kind != "capture" && kind != "search") m.notifyAppWidgetViewDataChanged(id, R.id.mnemostxt_w_list)
   }
 
   private fun listViews(ctx: Context, id: Int, p: Palette): RemoteViews {
@@ -298,8 +299,13 @@ abstract class MnemostxtWidget : AppWidgetProvider() {
     v.setTextColor(R.id.mnemostxt_w_title, p.accent)
     v.setTextColor(R.id.mnemostxt_w_action, p.accent)
     v.setTextViewTextSize(R.id.mnemostxt_w_hint, TypedValue.COMPLEX_UNIT_SP, Widgets.textSize(ctx, id) + 1)
-    v.setTextViewText(R.id.mnemostxt_w_hint, "Write a note… → ${Inbox.inboxName(ctx)}/")
-    v.setOnClickPendingIntent(R.id.mnemostxt_w_hint, Widgets.capture(ctx, id))
+    if (kind == "search") { // 0.1.2: the search bar opens Quick find in the app
+      v.setTextViewText(R.id.mnemostxt_w_hint, "Search notes…")
+      v.setOnClickPendingIntent(R.id.mnemostxt_w_hint, Widgets.openApp(ctx, Widgets.FIND, 90_000 + id))
+    } else {
+      v.setTextViewText(R.id.mnemostxt_w_hint, "Write a note… → ${Inbox.inboxName(ctx)}/")
+      v.setOnClickPendingIntent(R.id.mnemostxt_w_hint, Widgets.capture(ctx, id))
+    }
     v.setOnClickPendingIntent(R.id.mnemostxt_w_title, Widgets.openApp(ctx, null, 70_000 + id))
     v.setOnClickPendingIntent(R.id.mnemostxt_w_action, Widgets.openApp(ctx, Widgets.NEW_NOTE, 80_000 + id))
     return v
@@ -312,6 +318,7 @@ class RecentWidget4x2 : MnemostxtWidget() { override val kind = "recent" }
 class PinnedWidget2x2 : MnemostxtWidget() { override val kind = "pinned" }
 class PinnedWidget4x2 : MnemostxtWidget() { override val kind = "pinned" }
 class CaptureWidget4x1 : MnemostxtWidget() { override val kind = "capture" }
+class SearchWidget4x1 : MnemostxtWidget() { override val kind = "search" }
 
 // ── the rows of the list widgets ────────────────────────────────────────────
 

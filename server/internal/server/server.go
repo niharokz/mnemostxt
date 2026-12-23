@@ -177,10 +177,11 @@ func (s *Server) routes() {
 		return nil
 	})
 	rt.Handle("POST /api/trash", func(w http.ResponseWriter, r *http.Request) error {
-		if err := s.v(r).Trash(q(r)); err != nil {
+		to, err := s.v(r).Trash(q(r))
+		if err != nil {
 			return err
 		}
-		httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+		httpx.JSON(w, http.StatusOK, map[string]any{"ok": true, "to": to})
 		return nil
 	})
 	rt.Handle("POST /api/trash/purge", func(w http.ResponseWriter, r *http.Request) error {
@@ -194,6 +195,18 @@ func (s *Server) routes() {
 		}
 		log.Printf("trash: removed %d items (%d bytes) older than %d days", res.Removed, res.Bytes, days)
 		httpx.JSON(w, http.StatusOK, res)
+		return nil
+	})
+	rt.Handle("GET /api/tree", func(w http.ResponseWriter, r *http.Request) error {
+		max, _ := strconv.Atoi(r.URL.Query().Get("max"))
+		if max < 1 || max > 100000 {
+			max = 30000
+		}
+		files, err := s.v(r).Tree(max)
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, files)
 		return nil
 	})
 	rt.Handle("GET /api/search", func(w http.ResponseWriter, r *http.Request) error {

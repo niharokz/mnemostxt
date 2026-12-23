@@ -71,8 +71,9 @@ export async function createWebBackend() {
     createFile: (path) => req('POST', `${api}create?path=${q(path)}`),
     rename: (from, to) => req('POST', api + 'rename', { json: { from, to } }),
     remove: (path) => req('DELETE', `${api}file?path=${q(path)}`),
-    trash: (path) => req('POST', `${api}trash?path=${q(path)}`),
+    trash: async (path) => (await req('POST', `${api}trash?path=${q(path)}`)).to ?? null, // where it went (Undo)
     trashPurge: (days) => req('POST', `${api}trash/purge?days=${days}`),
+    tree: (_path, _hidden, max = 30000) => req('GET', `${api}tree?max=${max}`),
     search: (_roots, query, o) =>
       req('GET', `${api}search?q=${q(query)}&regex=${o.regex ? 1 : 0}&case=${o.caseSensitive ? 1 : 0}&max=${o.max || 2000}`),
 

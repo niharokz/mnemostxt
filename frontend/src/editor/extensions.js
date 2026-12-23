@@ -69,7 +69,10 @@ function parts(s, doc) {
     activeLine: s.highlightActiveLine ? highlightActiveLine() : [],
     brackets: s.autoCloseBrackets ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
     // the web view's own spell checker (Preferences → Editor)
-    spell: EditorView.contentAttributes.of({ spellcheck: s.spellcheck && !big ? 'true' : 'false', autocapitalize: 'off', autocorrect: s.spellcheck && !big ? 'on' : 'off' }),
+    // phones: the keyboard's own suggestions, autocorrect and swipe typing (Preferences)
+    spell: doc.mobile && s.phoneKeyboard && !big
+      ? EditorView.contentAttributes.of({ spellcheck: 'true', autocapitalize: 'sentences', autocorrect: 'on', inputmode: 'text' })
+      : EditorView.contentAttributes.of({ spellcheck: s.spellcheck && !big ? 'true' : 'false', autocapitalize: 'off', autocorrect: s.spellcheck && !big ? 'on' : 'off' }),
     // vim key bindings (Preferences → Editor → Vim; the status bar toggles it)
     vim: s.vim ? VIM : [],
     heavy: big ? [] : HEAVY,

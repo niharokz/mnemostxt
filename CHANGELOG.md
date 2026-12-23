@@ -9,6 +9,52 @@ turns that section into the new version, and the release page on GitLab shows it
 
 ## [Unreleased]
 
+### Added
+
+- **Home** (Alt+H, the logo, or no tab open): the inbox with how many notes
+  wait there and a Move / Delete on each, recently edited notes, pinned
+  folders and recently closed files. The sidebar shows the inbox's count too.
+- **Quick find** (Ctrl+K; was *Single-line comment*, which now has no key):
+  notes by name first, then the text inside them. **Command palette**
+  (Ctrl+Shift+P): every command by name, the last used at the top.
+- **Move to…** (Notes menu, Ctrl+M, Home): moves the note to another folder;
+  an inbox note (`topoko_03.md`) is offered a name from its title, first
+  heading or first line on the way.
+- **Check notes** (Notes menu): Syncthing conflict copies (compare, delete the
+  copy), empty notes, `[[links]]` to notes that do not exist (create the
+  note) and very large files.
+- **Desktop**: a show/hide key from any app (Ctrl+Alt+M, Preferences → This
+  device; Linux needs X11) and *Start with Windows/Linux* (hidden in the tray).
+  Split view and the mini window are kept across restarts.
+- **Phone**: a formatting bar above the keyboard (bold, italic, heading, list,
+  checkbox, quote, link, code, indent; `#{}` swaps it for the symbol keys);
+  tapping a checkbox in the View ticks it in the note; a quick sideways swipe
+  goes to the next or previous tab; the phone keyboard's suggestions,
+  autocorrect and swipe typing work in notes (Preferences → Editor).
+- **Android**: long-press the app icon for New note, Today's note, Search and
+  Quick capture; a Search widget (4×1) that opens Quick find; sharing a web
+  page saves `<page title>.md` in the inbox with the link and the selected
+  text as a quote (the web app's share target does the same).
+
+### Changed
+
+- **A calmer phone look**: small type by default (13 px), with its own text
+  and interface size and fonts (Preferences → Simple); more space, soft
+  rounded surfaces, tabs as pills that slide in from the side they came
+  from, sheets that rise from the bottom, a shorter menu (*More* has the
+  rest), a smaller logo on the home screen.
+- **Preferences open on Simple**: theme, logo, text sizes, wrap, line
+  numbers, vim, autosave, inbox, tray and start-up; the other sections keep
+  everything else.
+- **Delete is undoable**: a note in the notes folder goes to the app's trash
+  at once with *Moved to trash · Undo* (Preferences → Files → *Ask before
+  moving to trash* brings the question back).
+- **Faster start**: the last note shows first and the other tabs load behind
+  it; the file index (Go to file, Quick find, Home, links) is read in one
+  call and cached per device; Compare and Preferences load when first used.
+- Menus, sheets and toasts open with a short animation (none with the
+  system's reduce-motion setting).
+
 ## [0.1.1] - 2026-12-23
 
 ### Added

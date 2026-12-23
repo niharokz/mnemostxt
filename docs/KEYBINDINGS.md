@@ -48,7 +48,7 @@ Mouse: **Alt+drag** selects a column · **Ctrl+click** adds a cursor ·
 | UPPERCASE | `Ctrl+Shift+U` |
 | lowercase | `Ctrl+U` |
 | Toggle single-line comment | `Ctrl+Q` |
-| Single-line comment | `Ctrl+K` |
+| Single-line comment | — (Ctrl+K is Quick find since 0.1.2; set a key in Preferences → Keyboard) |
 | Single-line uncomment | `Ctrl+Shift+K` |
 | Block comment | `Ctrl+Shift+Q` |
 | Word completion | `Ctrl+Enter` · `Ctrl+Space` |
@@ -65,6 +65,7 @@ Mouse: **Alt+drag** selects a column · **Ctrl+click** adds a cursor ·
 | Replace | `Ctrl+H` |
 | Find next | `F3` |
 | Find previous | `Shift+F3` |
+| Quick find: notes by name, then text inside them | `Ctrl+K` |
 | Find in files | `Ctrl+Shift+F` |
 | Go to line | `Ctrl+G` |
 | Go to matching brace | `Ctrl+B` |
@@ -97,10 +98,18 @@ Mouse: **Alt+drag** selects a column · **Ctrl+click** adds a cursor ·
 
 | Action | Keys |
 |---|---|
+| Home: inbox, recently edited, pinned folders | `Alt+H` · the logo |
 | Today's note | `Alt+D` |
+| Move to… (another folder; an inbox note gets a name from its first line) | `Ctrl+M` |
+| Check notes (conflict copies, empty notes, broken [[links]], very large files) | — (Notes menu) |
 | Go to file | `Ctrl+Shift+O` |
 | Go to heading | `Ctrl+Shift+G` |
 | Open link under cursor | `Alt+Enter` |
+
+## Everything else
+
+`Ctrl+Shift+P` opens the command palette: every command by name, the ones
+used last at the top.
 
 ## Vim mode
 
@@ -116,6 +125,19 @@ do both, `:wa` saves all. The status bar shows the mode.
 small window: `Ctrl+Enter` saves it as a new note in the inbox, `Escape`
 closes it. Preferences → This device → Quick capture key changes or clears
 the key. Linux needs X11.
+
+`Ctrl+Alt+M` (0.1.2) brings the main window to the front from any app, or
+hides it when it already is in front (Preferences → This device → Show/hide
+key). With *Start with Windows/Linux* on, MnemoTXT starts hidden in the tray.
+
+## Phone
+
+The formatting bar above the keyboard: bold, italic, heading (taps cycle
+# → ## → ### → none), list, checkbox, quote, link (a link on the clipboard
+is filled in), code, outdent, indent; `#{}` swaps it for the symbol keys.
+Tapping a checkbox in the View ticks it in the note. A quick sideways swipe
+on the page goes to the next or previous tab. Long-press the app icon for
+New note, Today's note, Search and Quick capture.
 
 ## Compare
 

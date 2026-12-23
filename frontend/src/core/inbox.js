@@ -51,3 +51,34 @@ export function freeName(name, taken) {
   const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
   for (let i = 2; ; i++) { const n = `${stem} ${i}${ext}`; if (!has(n)) return n; }
 }
+
+// A note's title for its file name: the first heading, else the first line
+// (front matter and markup left out), shortened to 60 characters at a word.
+export function titleOf(text) {
+  const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
+  const fm = /^---\n[\s\S]*?^title:\s*(.+)$/m.exec(text.startsWith('---\n') ? text : '');
+  const h = /^#{1,6}\s+(.+)$/m.exec(body);
+  const first = body.split('\n').map((l) => l.trim()).find((l) => l && !/^```/.test(l));
+  let t = (fm?.[1] || h?.[1] || first || '').replace(/^[-*+>]\s+|^\d+[.)]\s+|^\[[ xX]\]\s+/, '').replace(/[*_`~[\]#]/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, '');
+  return t;
+}
+
+// A shared web page as a note (0.1.2; Android does the same in Inbox.kt):
+// { name: "<title>.md", text: "# title\n\n<url>\n\n> selected\n\n*Clipped 2026-12-24*\n" }
+export function linkNote({ title = '', url, selected = '', date = new Date() }) {
+  let host = '';
+  try { host = new URL(url).host.replace(/^www\./, ''); } catch { /* not a URL */ }
+  const t = (title && !/^https?:/.test(title) ? title : host || 'Link').replace(/\s+/g, ' ').trim();
+  const quote = selected.trim() ? selected.trim().replace(/^["“]|["”]$/g, '').split('\n').map((l) => `> ${l}`).join('\n') + '\n\n' : '';
+  const name = (safeName(t.replace(/[#[\]]+/g, '-')).slice(0, 60).replace(/^[.-]+|[.-]+$/g, '') || 'Link') + '.md';
+  return { name, text: `# ${t}\n\n<${url}>\n\n${quote}*Clipped ${isoDate(date)}*\n` };
+}
+
+// The first http(s) link in shared text, and the rest of the text (selected on the page).
+export function splitShared(text) {
+  const m = /https?:\/\/[^\s<>"']+/.exec(text || '');
+  if (!m) return null;
+  const url = m[0].replace(/[.,)\]]+$/, '');
+  return { url, selected: (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim() };
+}

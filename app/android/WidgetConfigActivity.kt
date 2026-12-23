@@ -48,7 +48,7 @@ class WidgetConfigActivity : Activity() {
     val info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
     if (id == AppWidgetManager.INVALID_APPWIDGET_ID || info == null || info.provider.packageName != packageName) { finish(); return }
     val cls = info.provider.className
-    kind = when { cls.contains("Pinned") -> "pinned"; cls.contains("Capture") -> "capture"; else -> "recent" }
+    kind = when { cls.contains("Pinned") -> "pinned"; cls.contains("Capture") -> "capture"; cls.contains("Search") -> "search"; else -> "recent" }
     folder = Widgets.get(this, id, "folder", "")
     file = Widgets.get(this, id, "file", "")
     theme = Widgets.get(this, id, "theme", "app")
@@ -89,7 +89,7 @@ class WidgetConfigActivity : Activity() {
   private fun build() {
     val notes = Inbox.notesDir(this)
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(20)) }
-    col.addView(label(when (kind) { "pinned" -> "Pinned note"; "capture" -> "Quick capture"; else -> "Recent files" }, big = true))
+    col.addView(label(when (kind) { "pinned" -> "Pinned note"; "capture" -> "Quick capture"; "search" -> "Search"; else -> "Recent files" }, big = true))
     if (notes == null) col.addView(note("Open MnemoTXT once and choose your notes folder first."))
 
     if (kind == "recent") {
@@ -130,7 +130,7 @@ class WidgetConfigActivity : Activity() {
       })
     })
 
-    if (kind != "capture") {
+    if (kind != "capture" && kind != "search") {
       col.addView(label("Text size"))
       col.addView(radios(listOf("small" to "Small", "medium" to "Medium", "large" to "Large"), size, true) { size = it })
       col.addView(label("Font"))

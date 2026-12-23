@@ -3,7 +3,7 @@
 import { contextMenu, toast } from './dialogs.js';
 import { join } from '../core/paths.js';
 import { h, icon } from './dom.js';
-import { compareWith, compareWithSaved } from './compareView.js';
+import { compareWith, compareWithSaved } from './lazy.js';
 
 export class Tabs {
   constructor(app) {

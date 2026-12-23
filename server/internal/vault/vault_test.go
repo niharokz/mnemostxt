@@ -101,11 +101,11 @@ func TestCreateRenameTrashPurge(t *testing.T) {
 	if err := v.Rename("sub/a.md", "b.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := v.Trash("b.md"); err != nil {
+	if _, err := v.Trash("b.md"); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = v.Write("b.md", []byte("again"), -1)
-	if err := v.Trash("b.md"); err != nil {
+	if _, err := v.Trash("b.md"); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"b.md", "b (1).md"} {
@@ -113,7 +113,7 @@ func TestCreateRenameTrashPurge(t *testing.T) {
 			t.Fatalf("%s not in trash", n)
 		}
 	}
-	if err := v.Trash(""); code(err) != "INVALID" {
+	if _, err := v.Trash(""); code(err) != "INVALID" {
 		t.Fatal("trashing the root must fail")
 	}
 	r, _ := v.Purge(30, time.Now())
@@ -193,7 +193,7 @@ func TestReadOnly(t *testing.T) {
 	if _, err := v.Write("a.md", []byte("y"), -1); code(err) != "DENIED" {
 		t.Fatal("write allowed")
 	}
-	if err := v.Trash("a.md"); code(err) != "DENIED" {
+	if _, err := v.Trash("a.md"); code(err) != "DENIED" {
 		t.Fatal("trash allowed")
 	}
 	if err := v.Rename("a.md", "b.md"); code(err) != "DENIED" {
@@ -241,5 +241,42 @@ func TestLinksThroughRoot(t *testing.T) {
 	}
 	if l, err := v.List(""); err != nil || len(l) != 5 {
 		t.Fatalf("list: %v %v", l, err)
+	}
+}
+
+func TestTrashSaysWhere(t *testing.T) {
+	v := newVault(t)
+	v.App = "logs/app"
+	_, _ = v.Write("n.md", []byte("x"), -1)
+	to, err := v.Trash("n.md")
+	if err != nil || to != "logs/app/trash/n.md" {
+		t.Fatalf("trash went to %q (%v)", to, err)
+	}
+	if err := v.Rename(to, "n.md"); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+}
+
+func TestTree(t *testing.T) {
+	v := newVault(t)
+	v.App = "logs/app"
+	_ = v.MkdirAll("logs/app")
+	_ = v.MkdirAll("a/b")
+	_, _ = v.Write("a/b/x.md", []byte("x"), -1)
+	_, _ = v.Write("n.md", []byte("nn"), -1)
+	_, _ = v.Write("logs/app/settings.json", []byte("{}"), -1)
+	files, err := v.Tree(100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, f := range files {
+		got[f.Rel] = f.Size
+	}
+	if len(got) != 2 || got["a/b/x.md"] != 1 || got["n.md"] != 2 {
+		t.Fatalf("tree: %v", got)
+	}
+	if files, _ := v.Tree(1); len(files) != 1 {
+		t.Fatalf("max ignored: %d", len(files))
 	}
 }

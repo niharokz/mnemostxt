@@ -76,10 +76,16 @@ the logo and the quick capture key are per platform too.
 | `ui/reader.js` | the clean View of markdown and CSV/TSV (table: sort, filter); `core/csv.js` parses |
 | `core/brand.js` | the name people see, MnemoTXT |
 | `core/wiki.js` | `[[links]]`, `#tags`, headings, fuzzy match, word count, dates (pure, unit-tested) |
-| `core/fileindex.js` | every file of the notes folder, for Go to file and links (built when first needed, dropped on change) |
+| `core/fileindex.js` | every file of the notes folder in one call (`tree`), for Go to file, Quick find, Home and links; cached per device in localStorage so it is there at once on start, refreshed behind |
 | `core/crypto.js` | encrypted notes: `mnemostxt-enc:v1` files, AES-256-GCM, PBKDF2 (WebCrypto) |
 | `core/diff.js` | line diff (Myers) for sync conflicts, history and Compare (`diffIndices`) |
-| `core/inbox.js` | new tabs' names (`<device>_NN`, lowest free number), 0.1.0 scratch names, template placeholders |
+| `core/inbox.js` | new tabs' names (`<device>_NN`, lowest free number), 0.1.0 scratch names, template placeholders, a note's title (`titleOf`, for Move to…), a clipped web page (`linkNote`) |
+| `core/health.js` | Check notes without the screen: conflict copies, empty and very large files, broken `[[links]]` |
+| `editor/format.js` | the phone's formatting bar (bold, heading, list, checkbox, link, indent; each toggles) and `taskMarks` (ticking a checkbox in the View edits the text) |
+| `ui/home.js` | the Home page (Alt+H, the logo, no tab open) |
+| `ui/finder.js` | Quick find (Ctrl+K) and the command palette (Ctrl+Shift+P) |
+| `ui/health.js` | the Check notes sheet |
+| `ui/lazy.js` | Compare, Compare folders and Preferences load on first use |
 | `core/foldercmp.js` | Compare folders without the screen: walk, pair, states, filters |
 | `core/xlsx.js` | reads `.xlsx` for the viewer: a small unzip (DecompressionStream) and the workbook XML |
 | `ui/folderCompare.js` | the Compare folders window: one tree, copy across, open a pair in Compare |
@@ -106,10 +112,12 @@ Every backend has the same async methods; paths always use `/`:
 | Method | Notes |
 |---|---|
 | `list(dir)` | `[{name, dir, size, mtime}]` |
+| `tree(dir, max)` | every file below `dir`: `[{rel, size, mtime}]` (hidden names and the app folder left out; 0.1.2) |
 | `read(path)` | `{bytes, mtime, size}` |
 | `write(path, bytes, expectedMtime)` | rejects with code `CONFLICT` when the file changed on disk |
 | `stat(path)` | `{dir, size, mtime}` or `null` |
-| `mkdirAll`, `createFile`, `rename`, `trash`, `trashPurge(days)`, `search(roots, q, opts)` | |
+| `mkdirAll`, `createFile`, `rename`, `trashPurge(days)`, `search(roots, q, opts)` | |
+| `trash(path)` | moves to the app folder's trash (notes) or the system trash; returns where it went inside the notes folder, for Undo |
 | `remove(path)` | deletes one file, **only inside the app folder** (state, backups, empty scratch) |
 | `loadSession`, `saveSession`, `backupWrite/Read/Delete/List` | the backend's own hot-exit storage (web: the browser; desktop: 0.0.1's, read once) |
 | `appDir`, `deviceName`, `setDeviceConfig` | the app folder and this device's name (desktop, Android) |

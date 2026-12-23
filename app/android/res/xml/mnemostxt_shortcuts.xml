@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-press the MnemoTXT icon: New note, Today's note (MainActivity.queueOpen). -->
+<!-- Long-press the MnemoTXT icon: New note, Today's note, Search, Quick capture
+     (MainActivity.queueOpen; the page reads the mnemostxt: names). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="new"
@@ -25,6 +26,32 @@
             android:targetClass="ar.nih.mnemostxt.MainActivity"
             android:data="mnemostxt://open/daily">
             <extra android:name="path" android:value="mnemostxt:daily" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="find"
+        android:enabled="true"
+        android:icon="@drawable/mnemostxt_tile"
+        android:shortcutShortLabel="@string/mnemostxt_shortcut_find">
+        <intent
+            android:action="ar.nih.mnemostxt.OPEN"
+            android:targetPackage="ar.nih.mnemostxt"
+            android:targetClass="ar.nih.mnemostxt.MainActivity"
+            android:data="mnemostxt://open/find">
+            <extra android:name="path" android:value="mnemostxt:find" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="capture"
+        android:enabled="true"
+        android:icon="@drawable/mnemostxt_tile"
+        android:shortcutShortLabel="@string/mnemostxt_tile">
+        <intent
+            android:action="ar.nih.mnemostxt.OPEN"
+            android:targetPackage="ar.nih.mnemostxt"
+            android:targetClass="ar.nih.mnemostxt.MainActivity"
+            android:data="mnemostxt://open/capture">
+            <extra android:name="path" android:value="mnemostxt:capture" />
         </intent>
     </shortcut>
 </shortcuts>

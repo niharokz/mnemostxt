@@ -90,17 +90,35 @@
 - **Logo**: light (default) or dark on each device, whatever the theme
   (Preferences → This device → Logo): in the app, the window, the tray, the
   Linux menu and the Android launcher.
+- **Home** (0.1.2, Alt+H or the logo): the inbox with its count and a
+  Move/Delete on each note, recently edited notes, pinned folders and
+  recently closed files. **Quick find** (Ctrl+K: names, then text),
+  **command palette** (Ctrl+Shift+P), **Move to…** (Ctrl+M: an inbox note is
+  named from its first line or heading on the way), **Check notes** (conflict
+  copies, empty notes, broken [[links]], very large files, each with a fix),
+  delete with **Undo**, and a file index cached per device so all of this is
+  instant on start. Preferences open on **Simple** (the settings changed
+  most); the other sections have the rest.
 - **Desktop**: **focus mode** (F11: full screen, only the note; F11 or Escape
-  leaves), a **mini window** that stays on top (F12), **quick capture** from
+  leaves), a **mini window** that stays on top (F12; kept on restart, like
+  split view), **quick capture** from
   any app (Ctrl+Alt+N while MnemoTXT runs, e.g. in the tray: a small window,
-  Ctrl+Enter saves a new inbox note), optional tray (files open instantly),
+  Ctrl+Enter saves a new inbox note), **show/hide** from any app (Ctrl+Alt+M),
+  **start with Windows/Linux** hidden in the tray, optional tray (files open instantly),
   see-through window and panels for picom and other compositors. Its own folders are named
   `mnemostxt`: `~/.config/mnemostxt`, `~/.local/share/mnemostxt` on Linux,
   `%APPDATA%\mnemostxt` on Windows (moved there from `ar.nih.mnemostxt` by
   0.1.0).
-- **Android**: system folder picker, fingerprint/face/screen-lock lock,
-  "Share to mnemostxt" into your inbox folder, and home-screen widgets:
-  Recent files (2×2, 3×2, 4×2), Pinned note (2×2, 4×2), Quick capture (4×1),
+- **Android**: a calmer nss look (small type by default, text and interface
+  size and fonts of their own, soft cards, tab pills that slide, sheets that
+  rise), a formatting bar above the keyboard, ticking checkboxes in the View,
+  swipe between tabs, the phone keyboard's suggestions and swipe typing in
+  notes, a shorter menu (More has the rest), the last note shown at once on
+  start, app-icon shortcuts (New note, Today's note, Search, Quick capture),
+  system folder picker, fingerprint/face/screen-lock lock,
+  "Share to mnemostxt" into your inbox folder (a shared web page becomes a
+  note named after its title, with the link and the selected text), and home-screen widgets:
+  Recent files (2×2, 3×2, 4×2), Pinned note (2×2, 4×2), Quick capture (4×1), Search (4×1),
   each with its own theme, opacity, text size and font, an option to hide
   the app in Recents and block screenshots, and a light or dark launcher
   icon (the logo).

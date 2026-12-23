@@ -18,6 +18,7 @@ import { normalizeCombo } from '../core/keys.js';
 import { APP_NAME } from '../core/brand.js';
 
 const SECTIONS = [
+  ['simple', 'Simple'],
   ['appearance', 'Appearance'],
   ['editor', 'Editor'],
   ['saving', 'Saving'],
@@ -26,7 +27,7 @@ const SECTIONS = [
   ['device', 'This device'],
 ];
 
-export function showSettings(app, ui, first = 'appearance') {
+export function showSettings(app, ui, first = app.ui.prefsSection || 'simple') {
   const s = app.settings;
   const be = app.backend;
   const content = h('div.set-content');
@@ -67,7 +68,35 @@ export function showSettings(app, ui, first = 'appearance') {
   // ── sections ─────────────────────────────────────────────
   const themeOptions = () => Object.entries(allThemes(s.get('themes'))).map(([id, t]) => [id, (t.label || id) + (t.custom ? ' (yours)' : '')]);
 
+  // the text sizes and fonts (phones have their own sizes)
+  const textRows = () => [
+    app.mobile
+      ? row('Text size', num('phoneFontSize', 9, 30), 'The notes on phones')
+      : row('Font size', num('fontSize', 8, 40), 'On desktop and web'),
+    app.mobile ? row('Interface size', seg('phoneUiSize', [[12, 'S'], [13, 'M'], [14, 'L'], [15, 'XL']]), 'Menus, lists and buttons on phones') : null,
+    row('Font', text('fontFamily', { placeholder: 'JetBrains Mono' }), 'For the notes: any installed font; empty = JetBrains Mono'),
+    row('Interface font', text('uiFontFamily', { placeholder: 'System font' }), 'Menus, lists and buttons; empty = the system\'s'),
+  ];
+
+  // "Simple": the settings people change, all on one page (0.1.2)
+  const simple = () => [
+    h('p.muted', {}, 'The settings changed most. The sections on the left have everything else.'),
+    row('Theme', select('theme', [...themeOptions(), ['system', 'Follow system']])),
+    row('Logo', seg('logo', [['light', 'Light'], ['dark', 'Dark']]), 'This device'),
+    ...textRows().slice(0, app.mobile ? 2 : 1),
+    sw('wordWrap', 'Word wrap'),
+    sw('lineNumbers', 'Line numbers'),
+    sw('vim', 'Vim mode', 'This device only'),
+    app.mobile ? sw('phoneKeyboard', 'Keyboard suggestions and autocorrect', 'The phone keyboard\'s suggestions, capitals and swipe typing in notes') : null,
+    row('Autosave', seg('autosave', [['notes', 'Notes folder'], ['all', 'All files'], ['off', 'Off']])),
+    row('Inbox', text('inbox', { pattern: /^[\w .-]+(\/[\w .-]+)*$/ }), `New notes go to ${be.notesName}/<this>`),
+    be.kind === 'desktop' && be.setTray ? sw('keepInTray', 'Keep running in the tray') : null,
+    be.kind === 'desktop' && be.setAutostart ? sw('autostart', `Start with ${be.platform === 'windows' ? 'Windows' : 'the computer'}, in the tray`, 'Quick capture and the show/hide key then always work') : null,
+    be.kind === 'android' ? sw('androidLock', 'Lock with fingerprint, face or screen lock') : null,
+  ];
+
   const sections = {
+    simple,
     appearance: () => [
       row('Theme', select('theme', [...themeOptions(), ['system', 'Follow system']])),
       s.get('theme') === 'system' ? row('…when the system is dark', select('themeDark', themeOptions())) : null,
@@ -77,8 +106,7 @@ export function showSettings(app, ui, first = 'appearance') {
         ? 'Below 100% the editor background is see-through. Needs a compositor (picom, KWin, Mutter). picom can also blur what is behind: blur-background = true; blur-method = "dual_kawase"; in picom.conf.'
         : 'Below 100% the editor background is see-through.') : null,
       be.kind === 'desktop' ? row('Panel opacity', slider('panelOpacity', { auto: true }), 'Sidebar, tabs, menus and status bar. Auto: a little more solid than the window.') : null,
-      row('Font size', num(app.mobile ? 'mobileFontSize' : 'fontSize', 8, 40), app.mobile ? 'On phones' : 'On desktop and web'),
-      row('Font', text('fontFamily', { placeholder: 'JetBrains Mono' }), 'Any installed monospace font; empty = JetBrains Mono'),
+      ...textRows(),
       row('Line height', num('lineHeight', 1, 3, 0.05)),
       sw('lineNumbers', 'Line numbers'),
       sw('highlightActiveLine', 'Highlight current line'),
@@ -92,6 +120,7 @@ export function showSettings(app, ui, first = 'appearance') {
       sw('indentWithTabs', 'Indent with tabs'),
       sw('autoCloseBrackets', 'Auto-close brackets and quotes'),
       sw('spellcheck', 'Check spelling', 'Uses the spell checker of the browser or the system web view, where there is one'),
+      app.mobile ? sw('phoneKeyboard', 'Keyboard suggestions and autocorrect', 'The phone keyboard\'s suggestions, capitals and swipe typing in notes (on phones)') : null,
       sw('vim', 'Vim mode', 'Vim key bindings in the editor (not in Compare). Ctrl+S, Ctrl+W and Ctrl+Tab stay the app\'s; :w saves, :q closes, :wq both. The status bar turns it on and off too. This device only.'),
       row('New file line endings', seg('newFileEol', [['LF', 'LF'], ['CRLF', 'CRLF']])),
       sw('trimTrailingWhitespaceOnSave', 'Trim trailing whitespace on save'),
@@ -115,7 +144,7 @@ export function showSettings(app, ui, first = 'appearance') {
         h('textarea', { rows: 3, spellcheck: 'false', onchange: (e) => s.set({ hidden: e.target.value.split(/[\n,]/).map((x) => x.trim()).filter(Boolean) }) }, s.get('hidden').join('\n'))),
       row("Today's note folder", text('dailyFolder', { pattern: /^[\w .-]+(\/[\w .-]+)*$/ }), `Notes → Today's note opens ${be.notesName}/<this>/<date>.md (the template is "dailyTemplate" in settings.json)`),
       row('Templates folder', text('templatesFolder', { pattern: /^[\w .-]+(\/[\w .-]+)*$/ }), `File → New from template (or right-click +): a file of ${be.notesName}/<this>, saved in the inbox. {date} {time} {device} {title} are filled in, in its name and text; {title} is asked for.`),
-      sw('confirmDelete', 'Confirm before moving to trash'),
+      sw('confirmTrash', 'Ask before moving to trash', 'Off: a note goes to trash at once, and the message that follows has Undo'),
       row('Keep trash for (days)', num('trashDays', 1, 3650), 'Settings → Empty trash removes older items'),
       row('Open plain above (MB)', num('plainAboveMB', 1, 50), 'Larger files open faster: no highlighting, folding or word wrap'),
       row('Open read-only above (MB)', num('readOnlyAboveMB', 1, 50)),
@@ -244,6 +273,8 @@ export function showSettings(app, ui, first = 'appearance') {
     if (be.kind === 'desktop' && be.setTray) {
       out.push(h('h3', {}, 'Desktop'),
         sw('keepInTray', 'Keep running in the tray', 'Closing the window hides it; files then open instantly. Quit from the tray icon or File → Exit. Linux needs libayatana-appindicator3-1.'),
+        be.setAutostart ? sw('autostart', `Start with ${be.platform === 'windows' ? 'Windows' : 'the computer'}, in the tray`, `${APP_NAME} starts hidden when you sign in, so quick capture and the show/hide key always work. Turns the tray on.`) : null,
+        row('Show / hide key', text('toggleKey', { placeholder: 'Ctrl+Alt+M' }), `From any app: brings ${APP_NAME} to the front, or hides it when it is in front. Empty = off.${be.platform === 'linux' ? ' Needs X11.' : ''}`),
         row('Quick capture key', text('captureKey', { placeholder: 'Ctrl+Alt+N' }), `Works from any app while ${APP_NAME} runs (keep it in the tray): a small window, Ctrl+Enter saves a new note in the inbox. Empty = off.${be.platform === 'linux' ? ' Needs X11 (not Wayland).' : ''}`),
         h('p.muted', {}, be.platform === 'windows'
           ? `Open with: right-click a .txt or .md file → Open with → ${APP_NAME} (the installer registers it).`
@@ -271,6 +302,7 @@ export function showSettings(app, ui, first = 'appearance') {
   // ── frame ────────────────────────────────────────────────
   function render(which = current) {
     current = which;
+    app.ui.prefsSection = which;
     nav.replaceChildren(...SECTIONS.map(([id, label]) => h('button.ghost', { type: 'button', class: id === current ? 'on' : '', onclick: () => render(id) }, label)));
     const scroll = content.scrollTop;
     content.replaceChildren(...[sections[current]()].flat(Infinity).filter(Boolean));

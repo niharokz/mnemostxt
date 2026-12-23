@@ -138,3 +138,71 @@ mod tests {
         );
     }
 }
+
+/// Every file under `root` (for Go to file, Quick find, links, the home page):
+/// one walk in Rust instead of one listing per folder. Skips hidden names,
+/// the `skip` folders and symlinked folders; at most `max` files.
+#[derive(Serialize, Debug)]
+pub struct TreeFile {
+    pub rel: String,
+    pub size: u64,
+    pub mtime: i64,
+}
+
+pub fn tree(root: &std::path::Path, skip: &[PathBuf], hidden: &[String], max: usize) -> Res<Vec<TreeFile>> {
+    let hidden: HashSet<&str> = hidden.iter().map(String::as_str).collect();
+    let skip: Vec<PathBuf> = skip.iter().filter_map(|s| dunce::canonicalize(s).ok()).collect();
+    let mut out = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), String::new())];
+    while let Some((dir, rel)) = stack.pop() {
+        let Ok(canon) = dunce::canonicalize(&dir) else { continue };
+        if skip.contains(&canon) {
+            continue;
+        }
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for ent in rd.flatten() {
+            let name = ent.file_name().to_string_lossy().to_string();
+            if hidden.contains(name.as_str()) {
+                continue;
+            }
+            let Ok(ft) = ent.file_type() else { continue };
+            let child = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+            if ft.is_dir() {
+                stack.push((ent.path(), child));
+                continue;
+            }
+            // a link to a folder is not followed (no loops); a link to a file is listed
+            let Ok(meta) = fs::metadata(ent.path()) else { continue };
+            if meta.is_dir() {
+                continue;
+            }
+            out.push(TreeFile { rel: child, size: meta.len(), mtime: crate::util::mtime_ms(&meta) });
+            if out.len() >= max {
+                return Ok(out);
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tree_tests {
+    use super::*;
+
+    #[test]
+    fn tree_lists_files_and_skips() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        fs::create_dir_all(r.join("a/b")).unwrap();
+        fs::create_dir_all(r.join(".git")).unwrap();
+        fs::create_dir_all(r.join("logs/app")).unwrap();
+        fs::write(r.join("a/b/x.md"), "x").unwrap();
+        fs::write(r.join("n.md"), "nn").unwrap();
+        fs::write(r.join(".git/HEAD"), "h").unwrap();
+        fs::write(r.join("logs/app/settings.json"), "{}").unwrap();
+        let mut got: Vec<_> = tree(r, &[r.join("logs/app")], &[".git".into()], 100).unwrap().into_iter().map(|f| (f.rel, f.size)).collect();
+        got.sort();
+        assert_eq!(got, vec![("a/b/x.md".into(), 1), ("n.md".into(), 2)]);
+        assert_eq!(tree(r, &[], &[], 1).unwrap().len(), 1);
+    }
+}

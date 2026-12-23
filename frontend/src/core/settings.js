@@ -28,7 +28,11 @@ export const DEFAULTS = Object.freeze({
   windowOpacity: 1, // desktop: 0.2–1; below 1 the window background is see-through (needs a compositor, e.g. picom)
   panelOpacity: 0, // desktop: sidebar, tabs, menus and status bar; 0 = a little more solid than the window, else 0.2–1
   fontSize: 14, // desktop and web
-  mobileFontSize: 15, // phones
+  mobileFontSize: 15, // phones, before 0.1.2 (phoneFontSize replaces it)
+  phoneFontSize: 13, // the editor's text on phones
+  phoneUiSize: 13, // menus, lists and buttons on phones (12–16)
+  uiFontFamily: '', // the interface's font; empty = the system's
+  phoneKeyboard: true, // phones: the keyboard's suggestions, autocorrect, capitals and swipe typing in notes
   fontFamily: '', // empty = JetBrains Mono (bundled)
   lineHeight: 1.55,
   lineNumbers: true,
@@ -62,7 +66,7 @@ export const DEFAULTS = Object.freeze({
   showHidden: false,
   hidden: ['.git', '.trash', '.obsidian', '.stfolder', '.stversions', 'node_modules'],
   trashDays: 30,
-  confirmDelete: true,
+  confirmTrash: false, // ask before moving a note to trash (else it goes at once, with Undo)
   markdownPreviewOnOpen: false,
   plainAboveMB: 5, // larger files open without highlighting, folding or word wrap (faster)
   readOnlyAboveMB: 20, // larger files open read-only
@@ -71,6 +75,8 @@ export const DEFAULTS = Object.freeze({
   // desktop
   keepInTray: false, // closing the window keeps mnemostxt in the tray, so files open instantly
   captureKey: 'Ctrl+Alt+N', // quick capture from anywhere (needs mnemostxt running, e.g. in the tray); empty = off
+  toggleKey: 'Ctrl+Alt+M', // show or hide the window from anywhere; empty = off
+  autostart: false, // start with Windows / Linux, hidden in the tray (quick capture and the show/hide key then always work)
   logo: 'light', // the app's icon on this device: light | dark (not tied to the theme)
   vim: false, // vim key bindings in the editor (not in Compare); Ctrl+S, Ctrl+W and Ctrl+Tab stay the app's
   compareOptions: {}, // Compare window: { rules: { case, ws, blank }, filter: all | diffs, context, wrap } (remembered)
@@ -83,12 +89,12 @@ export const DEFAULTS = Object.freeze({
 });
 
 // Always per platform: what looks or works differently on each system.
-export const PER_PLATFORM = new Set(['windowOpacity', 'panelOpacity', 'fontFamily', 'keepInTray', 'captureKey', 'logo', 'vim']);
+export const PER_PLATFORM = new Set(['windowOpacity', 'panelOpacity', 'fontFamily', 'uiFontFamily', 'keepInTray', 'captureKey', 'logo', 'vim', 'autostart', 'toggleKey']);
 export const PLATFORM_LABEL = { linux: 'Linux', windows: 'Windows', android: 'Android', macos: 'macOS', web: 'the web app', demo: 'the demo' };
 
 const ENUMS = { autosave: ['notes', 'all', 'off'], newFileEol: ['LF', 'CRLF'], logo: ['light', 'dark'] };
 const RANGES = {
-  fontSize: [8, 40], mobileFontSize: [8, 40], lineHeight: [1, 3], tabSize: [1, 16], autosaveDelayMs: [200, 60000], backupDelayMs: [200, 10000],
+  fontSize: [8, 40], mobileFontSize: [8, 40], phoneFontSize: [9, 30], phoneUiSize: [12, 16], lineHeight: [1, 3], tabSize: [1, 16], autosaveDelayMs: [200, 60000], backupDelayMs: [200, 10000],
   trashDays: [1, 3650], windowOpacity: [0.2, 1], panelOpacity: [0, 1], plainAboveMB: [1, 50], readOnlyAboveMB: [1, 50], diskCheckSeconds: [5, 3600], recentlyClosedKept: [0, 200], androidLockAfterMinutes: [0, 1440],
   historyKept: [0, 500], historyMinutes: [0, 1440],
 };

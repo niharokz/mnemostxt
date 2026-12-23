@@ -175,7 +175,17 @@ WIDGET_RECEIVERS = [
     ("PinnedWidget2x2", "Pinned note (2×2)", "pinned_2x2"),
     ("PinnedWidget4x2", "Pinned note (4×2)", "pinned_4x2"),
     ("CaptureWidget4x1", "Quick capture (4×1)", "capture_4x1"),
+    ("SearchWidget4x1", "Search (4×1)", "search_4x1"),
 ]
+
+
+def receiver(cls, label, xml):
+    return f'''        <receiver android:name=".{cls}" android:exported="false" android:label="{label}">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/mnemostxt_widget_{xml}" />
+        </receiver>'''
 
 
 def widgets():
@@ -197,12 +207,7 @@ def widgets():
     if WIDGETS_MARK not in s:
         parts = [f"\n        <!-- {WIDGETS_MARK}: home-screen widgets (app/android/Widgets.kt) -->"]
         for cls, label, xml in WIDGET_RECEIVERS:
-            parts.append(f'''        <receiver android:name=".{cls}" android:exported="false" android:label="{label}">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/mnemostxt_widget_{xml}" />
-        </receiver>''')
+            parts.append(receiver(cls, label, xml))
         parts.append('''        <service android:name=".WidgetListService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <activity
             android:name=".WidgetConfigActivity"
@@ -227,13 +232,18 @@ def widgets():
         if not n:
             die(f"no </application> in {p}")
         changed = True
+    # widgets added by a later version (a manifest made by an older script)
+    for cls, label, xml in WIDGET_RECEIVERS:
+        if f'android:name=".{cls}"' not in s:
+            s, n = re.subn(r"(\n\s*</application>)", lambda m: "\n" + receiver(cls, label, xml) + m.group(1), s, count=1)
+            changed = changed or bool(n)
     if changed:
         p.write_text(s)
         print("android-prepare: widgets added to the manifest")
 
 
-ICONS_MARK = "mnemostxt-icons-v2"
-ICONS_OLD = "mnemostxt-icons-v1"  # 0.1.0: black was the default
+ICONS_MARK = "mnemostxt-icons-v3"
+ICONS_OLD = ("mnemostxt-icons-v1", "mnemostxt-icons-v2")  # 0.1.0: black by default; 0.1.1: no shortcuts
 ICON_ALIASES = f"""
         <!-- {ICONS_MARK}: the launcher icon, light (default) or dark (MainActivity.switchIcon) -->
         <activity-alias
@@ -248,6 +258,7 @@ ICON_ALIASES = f"""
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/mnemostxt_shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".IconWhite"
@@ -261,6 +272,7 @@ ICON_ALIASES = f"""
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/mnemostxt_shortcuts" />
         </activity-alias>
 """
 
@@ -271,11 +283,12 @@ def launcher_icons():
     s = p.read_text()
     if ICONS_MARK in s:
         return
-    if ICONS_OLD in s:  # made by 0.1.0's script: the light icon is the default now
-        start = s.index(f"<!-- {ICONS_OLD}")
+    old = next((o for o in ICONS_OLD if o in s), None)
+    if old:  # made by an older script: light by default, and the icon's shortcuts
+        start = s.index(f"<!-- {old}")
         end = s.rindex("</activity-alias>") + len("</activity-alias>")
         p.write_text(s[:start] + ICON_ALIASES.strip() + s[end:])
-        print("android-prepare: launcher icons light/dark (light by default)")
+        print("android-prepare: launcher icons light/dark with shortcuts")
         return
     m = re.search(r'<activity\b[^>]*android:name="\.MainActivity"[^>]*>(.*?)</activity>', s, flags=re.S)
     if not m:

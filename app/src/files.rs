@@ -194,7 +194,7 @@ pub fn trash_dir(notes: &Path, rel: &str) -> PathBuf {
 
 /// Moves `path` into <notes>/<app folder>/trash/ and records it in the ledger
 /// (trash name, original path relative to the notes folder, unix time).
-pub fn trash_into_notes(path: &Path, notes: &Path, rel: &str) -> Res<()> {
+pub fn trash_into_notes(path: &Path, notes: &Path, rel: &str) -> Res<PathBuf> {
     let notes = dunce::canonicalize(notes).map_err(|e| io_err(e, notes))?;
     // canonical parent + own name: a symlink is trashed as a link, not its target
     let parent = path.parent().ok_or_else(|| err("INVALID", "no parent folder"))?;
@@ -222,16 +222,18 @@ pub fn trash_into_notes(path: &Path, notes: &Path, rel: &str) -> Res<()> {
     let line = format!("{}\t{}\t{}\n", dest.file_name().unwrap().to_string_lossy(), rel, now_secs());
     let ledger = trash.join(LEDGER);
     let _ = fs::OpenOptions::new().create(true).append(true).open(&ledger).and_then(|mut f| f.write_all(line.as_bytes()));
-    Ok(())
+    Ok(dest)
 }
 
-pub fn trash(path: &Path, notes: Option<&Path>, rel: &str) -> Res<()> {
+/// Into the notes folder's trash (answers where it went, so Undo can move it
+/// back), or the system trash for other files (None).
+pub fn trash(path: &Path, notes: Option<&Path>, rel: &str) -> Res<Option<PathBuf>> {
     if let Some(n) = notes {
         if is_inside(path, n) {
-            return trash_into_notes(path, n, rel);
+            return trash_into_notes(path, n, rel).map(Some);
         }
     }
-    system_trash(path)
+    system_trash(path).map(|_| None)
 }
 
 /// Deletes one file, only inside the app folder (session state, backups of
@@ -372,7 +374,8 @@ mod tests {
         fs::write(notes.join("c.md"), "").unwrap();
         assert!(rename(&b, &notes.join("c.md")).unwrap_err().starts_with("EXISTS"));
         let rel = DEFAULT_APP_DIR;
-        trash(&b, Some(&notes), rel).unwrap();
+        let went = trash(&b, Some(&notes), rel).unwrap().unwrap();
+        assert!(went.starts_with(dunce::canonicalize(trash_dir(&notes, rel)).unwrap()));
         fs::write(notes.join("b.md"), "again").unwrap();
         trash(&notes.join("b.md"), Some(&notes), rel).unwrap();
         assert!(trash_dir(&notes, rel).join("b.md").exists());

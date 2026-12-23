@@ -86,11 +86,17 @@ class MainActivity : TauriActivity() {
   // ── files opened from a widget ────────────────────────────────────────────
 
   // MainActivity is exported (it is the launcher entry), so any app can send
-  // this intent: only "mnemostxt:new" and files inside the notes folder are taken.
+  // this intent: only the app's own actions (new, daily, find, capture — the
+  // widgets and the icon's shortcuts) and files inside the notes folder are taken.
   private fun queueOpen(intent: Intent?) {
     if (intent?.action != Widgets.ACTION_OPEN) return
     val path = intent.getStringExtra(Widgets.EXTRA_PATH) ?: return
-    if (path != "mnemostxt:new" && !insideNotes(path)) { intent.removeExtra(Widgets.EXTRA_PATH); return }
+    if (path == "mnemostxt:capture") { // the icon's Quick capture: the small capture window
+      intent.removeExtra(Widgets.EXTRA_PATH)
+      startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      return
+    }
+    if (path !in ACTIONS && !insideNotes(path)) { intent.removeExtra(Widgets.EXTRA_PATH); return }
     synchronized(openQueue) { openQueue.add(path) }
     intent.removeExtra(Widgets.EXTRA_PATH) // not again on rotation
     runOnUiThread { webView?.evaluateJavascript("window.__mnemostxtOpenPending && window.__mnemostxtOpenPending()", null) }
@@ -371,6 +377,8 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
+    /** What a widget or an icon shortcut may ask the page to do (frontend: shell.openPaths). */
+    private val ACTIONS = setOf("mnemostxt:new", "mnemostxt:daily", "mnemostxt:find")
     const val PREFS = "mnemostxt"
     private val openQueue = ArrayList<String>()
 

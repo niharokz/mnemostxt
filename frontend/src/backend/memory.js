@@ -76,11 +76,24 @@ export function createMemoryBackend() {
       for (const [k, v] of [...files]) if (k === from || k.startsWith(from + '/')) { files.delete(k); files.set(to + k.slice(from.length), v); addDirs(to + k.slice(from.length)); }
       for (const d of [...dirs]) if (d === from || d.startsWith(from + '/')) { dirs.delete(d); dirs.add(to + d.slice(from.length)); }
     },
+    // like the real ones: into <app folder>/trash, answering where it went
     async trash(path) {
-      for (const k of [...files.keys()]) if (k === path || k.startsWith(path + '/')) files.delete(k);
-      for (const d of [...dirs]) if (d === path || d.startsWith(path + '/')) dirs.delete(d);
+      const to = `${be.notesRoot}/logs/mnemostxt/trash/${path.split('/').pop()}-${Date.now()}`;
+      dirs.add(`${be.notesRoot}/logs/mnemostxt/trash`);
+      await be.rename(path, to);
+      return to;
     },
     async remove(path) { files.delete(path); },
+    async tree(root, hidden = []) {
+      const out = [];
+      for (const [f, v] of files) {
+        if (!f.startsWith(root + '/')) continue;
+        const rel = f.slice(root.length + 1);
+        if (rel.split('/').some((p) => hidden.includes(p)) || rel.startsWith('logs/mnemostxt/')) continue;
+        out.push({ rel, size: v.bytes.length, mtime: v.mtime });
+      }
+      return out;
+    },
     async trashPurge() { return { removed: 0, bytes: 0 }; },
     async search(roots, query, o) {
       const out = [];

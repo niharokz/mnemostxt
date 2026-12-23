@@ -78,8 +78,10 @@ export async function createTauriBackend() {
     mkdirAll: (path) => call('mkdir_all', { path }),
     createFile: (path) => call('create_file', { path }),
     rename: (from, to) => call('rename_path', { from, to }),
-    trash: (path) => call('trash_path', { path }),
+    trash: async (path) => { const to = await call('trash_path', { path }); return to ? norm(to) : null; }, // where it went (Undo)
     trashPurge: (days) => call('trash_purge', { days }),
+    // every file under the notes folder in one call: [{ rel, size, mtime }]
+    tree: (path, hidden = [], max = 30000) => call('list_tree', { path, hidden, max }),
     search: (roots, query, opts) => call('search', { roots, query, regex: !!opts.regex, caseSensitive: !!opts.caseSensitive, hidden: opts.hidden || [], max: opts.max || 2000 }),
 
     // 0.0.1's hot-exit storage in the app's data folder; core/store.js reads it
@@ -134,8 +136,11 @@ export async function createTauriBackend() {
       const { rgba, size } = await iconPixels(mode === 'dark' ? 'dark' : 'light');
       await call('set_logo', { dark: mode === 'dark', rgba, size });
     },
-    // quick capture (Ctrl+Alt+N by default): a hotkey that works from any app
-    setCaptureKey: mobile ? null : (key) => call('set_capture_key', { key: key || '' }),
+    // hotkeys from any app: quick capture (Ctrl+Alt+N) and show / hide (Ctrl+Alt+M)
+    setHotkeys: mobile ? null : (capture, toggle) => call('set_hotkeys', { capture: capture || '', toggle: toggle || '' }),
+    // start with the computer, hidden in the tray
+    setAutostart: mobile ? null : (on) => call('set_autostart', { enabled: !!on }),
+    startedHidden: !!info.hidden,
     openCapture: mobile ? null : () => call('open_capture'),
     onCaptureSaved: mobile ? null : (fn) => listen('capture-saved', (e) => fn(e.payload)),
     quit: () => call('app_exit'),

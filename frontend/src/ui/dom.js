@@ -53,6 +53,23 @@ const P = {
   keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
   logout: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11',
   pin: 'M12 17v5M8 3h8l-1 6 3 4H6l3-4z',
+  home: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5',
+  inbox: 'M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  move: 'M5 12h14M13 6l6 6-6 6',
+  bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  bold: 'M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z',
+  italic: 'M10 5h8M6 19h8M14 5l-4 14',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  check: 'M4 4h16v16H4zM8 12l3 3 5-6',
+  heading: 'M6 4v16M18 4v16M6 12h12',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  indent: 'M3 6h18M11 12h10M11 18h10M3 10l4 3-4 3',
+  outdent: 'M3 6h18M11 12h10M11 18h10M7 10l-4 3 4 3',
+  quote: 'M6 10h4v6H4v-4a6 6 0 0 1 2-4M16 10h4v6h-6v-4a6 6 0 0 1 2-4',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+  heart: 'M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z',
 };
 
 export function icon(name, cls = 'i') {

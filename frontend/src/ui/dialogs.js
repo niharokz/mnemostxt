@@ -11,9 +11,9 @@ export function holdDialog() { open++; let done = false; return () => { if (!don
 // covered and inert.
 const layer = () => [...document.querySelectorAll('dialog[open]')].pop() || document.body;
 
-export function sheet({ title, body, actions = [], wide = false, onClose }) {
+export function sheet({ title, body, actions = [], wide = false, cls = '', onClose }) {
   return new Promise((resolve) => {
-    const d = h('dialog.sheet', { class: wide ? 'wide' : '' });
+    const d = h('dialog.sheet', { class: [wide ? 'wide' : '', cls].filter(Boolean).join(' ') });
     const done = (v) => { if (!d.open) return; d.close(); resolve(v); };
     const footer = actions.length
       ? h('div.sheet-f', {}, actions.map((a) => h('button', {
@@ -61,9 +61,11 @@ export function alert(title, message) {
 }
 
 let toastEl, toastTimer;
-export function toast(msg, { error = false, ms = 2600 } = {}) {
+// action: { label, run } — a button in the toast (Undo)
+export function toast(msg, { error = false, ms = 2600, action = null } = {}) {
   toastEl?.remove();
-  toastEl = h('div.toast', { class: error ? 'err' : '', role: 'status' }, msg);
+  const btn = action ? h('button.toast-act', { type: 'button', onclick: () => { toastEl?.remove(); action.run(); } }, action.label) : null;
+  toastEl = h('div.toast', { class: [error ? 'err' : '', action ? 'act' : ''].filter(Boolean).join(' '), role: 'status' }, h('span', {}, msg), btn);
   layer().append(toastEl);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl?.remove(), ms);

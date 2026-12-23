@@ -29,8 +29,12 @@ use util::{err, show, Res};
 #[cfg(desktop)]
 use tauri::Emitter;
 
+/// The start-up entry's argument: start hidden in the tray.
+const HIDDEN: &str = "--hidden";
+
 /// What this device remembers (bootstrap.json in the app's config folder).
 struct AppState {
+    hidden: bool,
     notes: Mutex<Option<PathBuf>>,
     boot: Mutex<session::Bootstrap>,
     startup: Vec<String>,
@@ -58,6 +62,8 @@ struct Info {
     device_name: String,
     device_name_set: bool,
     args: Vec<String>,
+    /// started with the computer (hidden in the tray)
+    hidden: bool,
     compare: Option<Vec<String>>,
 }
 
@@ -134,6 +140,7 @@ async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Res<Info> {
         device_name_set: boot.device_name.is_some(),
         device_name: boot.device_name.unwrap_or_else(util::host_name),
         args: state.startup.clone(),
+        hidden: state.hidden,
         compare: state.compare.clone(),
     })
 }
@@ -234,9 +241,9 @@ async fn remove_file(app: AppHandle, state: State<'_, AppState>, path: String) -
 }
 
 #[tauri::command]
-async fn trash_path(app: AppHandle, state: State<'_, AppState>, path: String) -> Res<()> {
+async fn trash_path(app: AppHandle, state: State<'_, AppState>, path: String) -> Res<Option<String>> {
     let notes = state.notes.lock().unwrap().clone();
-    files::trash(&pw(&app, &path)?, notes.as_deref(), &state.app_dir())
+    Ok(files::trash(&pw(&app, &path)?, notes.as_deref(), &state.app_dir())?.map(|p| show(&p)))
 }
 
 #[tauri::command]
@@ -260,6 +267,21 @@ async fn search(
     let mut skip: Vec<PathBuf> = state.notes.lock().unwrap().as_deref().map(|n| files::app_dir(n, &state.app_dir())).into_iter().collect();
     skip.extend(guard::secret_dirs(home(&app).as_deref())); // never searched
     search::search(&roots, &skip, &query, regex, case_sensitive, &hidden, max.clamp(1, 10_000))
+}
+
+/// Every file of a folder in one call (the notes folder's index).
+#[tauri::command]
+async fn list_tree(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    hidden: Vec<String>,
+    max: usize,
+) -> Res<Vec<search::TreeFile>> {
+    let root = p(&app, &path)?;
+    let mut skip: Vec<PathBuf> = state.notes.lock().unwrap().as_deref().map(|n| files::app_dir(n, &state.app_dir())).into_iter().collect();
+    skip.extend(guard::secret_dirs(home(&app).as_deref()));
+    search::tree(&root, &skip, &hidden, max.clamp(1, 100_000))
 }
 
 // ── 0.0.1 hot-exit storage (read once by 0.0.2, then emptied) ───────────────
@@ -321,15 +343,35 @@ async fn set_logo(app: AppHandle, dark: bool, rgba: String, size: u32) -> Res<()
     }
 }
 
-/// Quick capture's hotkey (empty: off).
+/// The hotkeys from any app: quick capture and show / hide (empty: off).
 #[tauri::command]
-async fn set_capture_key(app: AppHandle, key: String) -> Res<()> {
+async fn set_hotkeys(app: AppHandle, capture: String, toggle: String) -> Res<()> {
     #[cfg(desktop)]
-    return capture::set_key(&app, &key);
+    return capture::set_keys(&app, &capture, &toggle);
     #[cfg(not(desktop))]
     {
-        let _ = (app, key);
-        Err(err("INVALID", "no quick capture on this platform"))
+        let _ = (app, capture, toggle);
+        Err(err("INVALID", "no global keys on this platform"))
+    }
+}
+
+/// Start with the computer, hidden in the tray (Preferences → This device).
+#[tauri::command]
+async fn set_autostart(app: AppHandle, enabled: bool) -> Res<bool> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let a = app.autolaunch();
+        let now = a.is_enabled().unwrap_or(false);
+        if enabled != now {
+            if enabled { a.enable() } else { a.disable() }.map_err(|e| err("IO", e))?;
+        }
+        Ok(a.is_enabled().unwrap_or(enabled))
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, enabled);
+        Err(err("INVALID", "no start-up entry on this platform"))
     }
 }
 
@@ -358,6 +400,7 @@ pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     let cwd = std::env::current_dir().unwrap_or_default();
     let compare = cli_compare(&args, &cwd);
+    let hidden = args.iter().any(|a| a == HIDDEN);
     let startup = if cfg!(mobile) || compare.is_some() { vec![] } else { cli_paths(&args, &cwd) };
     let context = tauri::generate_context!();
     // 0.1.0: the app's folders are named mnemostxt on Linux and Windows; move the old ones first
@@ -384,16 +427,30 @@ pub fn run() {
                 }
             }))
             .plugin(tauri_plugin_window_state::Builder::default().with_denylist(&[capture::LABEL]).build())
-            .plugin(capture::plugin());
+            .plugin(capture::plugin())
+            .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])));
     }
 
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
+            // started with the computer: stay in the tray until called
+            #[cfg(desktop)]
+            if hidden {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
             let boot = config_dir(app.handle()).map(|c| session::load_bootstrap(&c)).unwrap_or_default();
             let notes = boot.notes_dir.clone().map(PathBuf::from).filter(|p| p.is_dir());
-            app.manage(AppState { notes: Mutex::new(notes), boot: Mutex::new(boot), startup: startup.clone(), compare: compare.clone() });
+            app.manage(AppState {
+                hidden,
+                notes: Mutex::new(notes),
+                boot: Mutex::new(boot),
+                startup: startup.clone(),
+                compare: compare.clone(),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -413,6 +470,7 @@ pub fn run() {
             trash_path,
             trash_purge,
             search,
+            list_tree,
             session_load,
             session_save,
             backup_write,
@@ -421,7 +479,8 @@ pub fn run() {
             backup_list,
             tray_set,
             set_logo,
-            set_capture_key,
+            set_hotkeys,
+            set_autostart,
             open_capture,
             app_exit
         ])

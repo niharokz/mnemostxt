@@ -422,23 +422,25 @@ func ValidAppDir(rel string) (string, error) {
 	return c, nil
 }
 
-func (v *Vault) Trash(rel string) error {
+// Trash moves rel into the app folder's trash and answers where it went
+// (relative to the notes folder), so the app can offer Undo.
+func (v *Vault) Trash(rel string) (string, error) {
 	if err := v.denyWrite(); err != nil {
-		return err
+		return "", err
 	}
 	p, c, err := v.Abs(rel)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if c == "" || c == v.TrashDir() || strings.HasPrefix(c, v.TrashDir()+"/") {
-		return httpx.Errorf(http.StatusBadRequest, "INVALID", "cannot trash the notes folder or the trash itself")
+		return "", httpx.Errorf(http.StatusBadRequest, "INVALID", "cannot trash the notes folder or the trash itself")
 	}
 	if _, err := os.Lstat(p); err != nil {
-		return ioErr(err, c)
+		return "", ioErr(err, c)
 	}
 	trash := filepath.Join(v.Root, filepath.FromSlash(v.TrashDir()))
 	if err := os.MkdirAll(trash, 0o755); err != nil {
-		return ioErr(err, v.TrashDir())
+		return "", ioErr(err, v.TrashDir())
 	}
 	name := filepath.Base(p)
 	dest := filepath.Join(trash, name)
@@ -454,14 +456,14 @@ func (v *Vault) Trash(rel string) error {
 		dest = filepath.Join(trash, fmt.Sprintf("%s (%d)%s", stem, n, ext))
 	}
 	if err := os.Rename(p, dest); err != nil {
-		return ioErr(err, c)
+		return "", ioErr(err, c)
 	}
 	f, err := os.OpenFile(filepath.Join(trash, Ledger), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err == nil {
 		fmt.Fprintf(f, "%s\t%s\t%d\n", filepath.Base(dest), c, time.Now().Unix())
 		_ = f.Close()
 	}
-	return nil
+	return v.TrashDir() + "/" + filepath.Base(dest), nil
 }
 
 type PurgeResult struct {
@@ -620,6 +622,52 @@ func (v *Vault) Search(query string, isRegex, caseSensitive bool, max int) ([]Hi
 		return nil, walkErr
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out, nil
+}
+
+// TreeFile is one file of Tree: its path inside the notes folder, size and time.
+type TreeFile struct {
+	Rel   string `json:"rel"`
+	Size  int64  `json:"size"`
+	Mtime int64  `json:"mtime"`
+}
+
+// Tree lists every file of the notes folder in one walk (the app's index for
+// Go to file, Quick find and links). The app folder, hidden names and
+// symlinked folders are left out; at most max files.
+func (v *Vault) Tree(max int) ([]TreeFile, error) {
+	out := []TreeFile{}
+	errStop := errors.New("enough")
+	walkErr := filepath.WalkDir(v.Root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && p == filepath.Join(v.Root, filepath.FromSlash(v.App)) {
+			return filepath.SkipDir
+		}
+		if p != v.Root && v.Hidden[d.Name()] {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() || !d.Type().IsRegular() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(v.Root, p)
+		out = append(out, TreeFile{Rel: filepath.ToSlash(rel), Size: info.Size(), Mtime: ms(info.ModTime())})
+		if len(out) >= max {
+			return errStop
+		}
+		return nil
+	})
+	if walkErr != nil && walkErr != errStop {
+		return nil, walkErr
+	}
 	return out, nil
 }
 

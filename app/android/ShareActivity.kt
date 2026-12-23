@@ -1,10 +1,12 @@
 package ar.nih.mnemostxt
 
 // "Share to mnemostxt": saves what another app shares into the inbox folder
-// of the notes folder (Preferences → This device → Share saves in; default
-// <notes>/inbox), then closes at once.
-//  - Text becomes <date>_<time>.md (e.g. 2026-11-07_14-03-09.md); a shared
-//    subject becomes its first line as a heading.
+// of the notes folder (Preferences → Saving → Inbox; default <notes>/inbox),
+// then closes.
+//  - A web link (0.1.2) becomes <page title>.md: the title, the link, the text
+//    selected on the page as a quote, and the day (Inbox.saveLink).
+//  - Other text becomes <date>_<time>.md (e.g. 2026-11-07_14-03-09.md); a
+//    shared subject becomes its first line as a heading.
 //  - Files (one or many) are copied with their own names; a name already in
 //    the inbox gets " (2)", " (3)"… instead of being overwritten.
 // It needs no unlocking: it can only add files, never read them.
@@ -23,17 +25,22 @@ import java.io.File
 class ShareActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    val message = try {
-      val dir = Inbox.dir(this)
-      val inbox = Inbox.inboxName(this)
-      val saved = save(intent, dir)
-      if (saved.isEmpty()) "Nothing to save" else if (saved.size == 1) "Saved to $inbox/${saved[0]}" else "Saved ${saved.size} files to $inbox"
-    } catch (e: Exception) {
-      if (e is IllegalStateException) e.message ?: "Not saved" else "Not saved: ${e.message}"
-    }
-    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-    Widgets.updateAll(this)
-    finish()
+    // off the UI thread: a link's title is fetched from the web
+    Thread {
+      val message = try {
+        val dir = Inbox.dir(this)
+        val inbox = Inbox.inboxName(this)
+        val saved = save(intent, dir)
+        if (saved.isEmpty()) "Nothing to save" else if (saved.size == 1) "Saved to $inbox/${saved[0]}" else "Saved ${saved.size} files to $inbox"
+      } catch (e: Exception) {
+        if (e is IllegalStateException) e.message ?: "Not saved" else "Not saved: ${e.message}"
+      }
+      runOnUiThread {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        Widgets.updateAll(this)
+        finish()
+      }
+    }.start()
   }
 
   /** Returns the names written. */
@@ -42,6 +49,7 @@ class ShareActivity : Activity() {
     if (streams.isNotEmpty()) return streams.map { copy(it, dir) }
     val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return emptyList()
     val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+    if (Inbox.isLink(text)) return listOf(Inbox.saveLink(this, text, subject).name)
     return listOf(Inbox.saveText(this, text, subject).name)
   }
 

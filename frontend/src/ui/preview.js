@@ -9,6 +9,7 @@ import DOMPurify from 'dompurify';
 import { dirname, join, extname } from '../core/paths.js';
 import { isMarkdown } from '../core/languages.js';
 import { h, debounce } from './dom.js';
+import { taskMarks } from '../editor/format.js';
 
 marked.setOptions({ gfm: true, breaks: false });
 
@@ -76,7 +77,14 @@ export class Preview {
   fill(target, d) {
     const { meta, body } = this.stripFrontMatter(this.app.textOf(d));
     target.innerHTML = (meta ? `<pre class="fm">${escapeHtml(meta)}</pre>` : '') + renderMarkdown(body);
-    for (const input of target.querySelectorAll('input')) { if (input.type === 'checkbox') input.disabled = true; else input.remove(); }
+    // task checkboxes tick the note's "- [ ]" lines (not in read-only notes)
+    let n = 0;
+    for (const input of target.querySelectorAll('input')) {
+      if (input.type !== 'checkbox') { input.remove(); continue; }
+      input.dataset.task = n++;
+      input.disabled = !!d.readOnly || d.kind !== 'text';
+      input.removeAttribute('readonly');
+    }
     for (const a of target.querySelectorAll('a[href^="http"]')) a.rel = 'noopener noreferrer';
     this.loadImages(d, target);
   }
@@ -102,6 +110,7 @@ export class Preview {
   }
 
   onClick(e, root) {
+    if (e.target instanceof HTMLInputElement && e.target.dataset.task != null) { this.tick(Number(e.target.dataset.task), e.target.checked); return; }
     const a = e.target.closest('a');
     if (!a) return;
     const href = a.getAttribute('href') || '';
@@ -120,5 +129,14 @@ export class Preview {
     });
   }
 }
+
+// A checkbox in the rendered note was clicked: its "- [ ]" line changes.
+Preview.prototype.tick = function tick(n, on) {
+  const d = this.app.active;
+  if (d?.kind !== 'text' || d.readOnly) return;
+  const pos = taskMarks(this.app.textOf(d))[n];
+  if (pos == null) return;
+  this.app.edit(d, { from: pos, to: pos + 1, insert: on ? 'x' : ' ' }, 'input.task');
+};
 
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

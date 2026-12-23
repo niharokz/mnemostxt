@@ -18,17 +18,17 @@ export function menuModel(app, ui) {
       sub('Blank operations', ['edit.trimTrailing', 'edit.trimLeading', 'edit.tabsToSpaces', 'edit.spacesToTabs']),
       sub('Multi-cursor', ['edit.cursorUp', 'edit.cursorDown', 'edit.nextOccurrence', 'edit.allOccurrences']),
       '-', 'edit.indent', 'edit.outdent', 'edit.complete', 'edit.dateTime', 'edit.image', '-', 'edit.readOnly', 'edit.spellcheck', 'edit.vim']),
-    sub('Search', ['search.find', 'search.replace', 'search.next', 'search.prev', '-', 'search.inFiles', '-', 'search.goto', 'search.brace', 'search.selectBrace', '-',
+    sub('Search', ['search.quick', '-', 'search.find', 'search.replace', 'search.next', 'search.prev', '-', 'search.inFiles', '-', 'search.goto', 'search.brace', 'search.selectBrace', '-',
       sub('Bookmark', ['bookmark.toggle', 'bookmark.next', 'bookmark.prev', 'bookmark.clear'])]),
     sub('View', ['view.menu', 'view.sidebar', 'view.read', 'view.preview', '-', 'view.wrap', 'view.whitespace', 'view.lineNumbers', 'view.minimap', '-',
       'view.zoomIn', 'view.zoomOut', 'view.zoomReset', '-', 'view.foldAll', 'view.unfoldAll', 'view.fold', 'view.unfold', '-',
       { label: 'Theme', items: () => themeItems(app) }, 'view.opacity', 'view.typewriter', '-', 'view.split', 'view.otherPane', 'view.focus', 'view.mini']),
-    sub('Notes', ['note.daily', 'note.gotoFile', 'note.outline', '-', 'note.follow', 'note.backlinks', 'note.tag', '-', 'note.encrypt', 'note.decrypt', 'note.lock']),
+    sub('Notes', ['view.home', 'note.daily', 'note.gotoFile', 'note.outline', '-', 'note.move', '-', 'note.follow', 'note.backlinks', 'note.tag', '-', 'note.encrypt', 'note.decrypt', 'note.lock', '-', 'note.health']),
     ...(app.mobile ? [] : [sub('Compare', ['compare.files', 'compare.with', 'compare.saved', 'compare.clipboard', '-', 'compare.folders'])]),
     { label: 'Encoding', items: () => encodingItems(app) },
     { label: 'Language', items: () => languageItems(app, ui) },
     sub('Settings', ['settings.open', 'settings.file', 'settings.notes', 'settings.trash']),
-    sub('?', ['help.keys', 'help.about', 'web.logout']),
+    sub('?', ['help.palette', 'help.keys', 'help.about', 'web.logout']),
   ];
 }
 
@@ -190,16 +190,19 @@ export class MenuBar {
     return d;
   }
 
-  // Phones: the whole menu as a drill-down list in a full-height panel.
+  // Phones: the things used most, then "More" with the whole menu as a
+  // drill-down list (0.1.2).
   openMobile(anchor) {
     this.close();
-    const stack = [{ label: 'Menu', items: this.model.map((m) => ({ label: m.label, items: m.items })) }];
+    const more = { label: 'More', items: this.model.map((m) => ({ label: m.label, items: m.items })) };
+    const quick = ['view.home', 'search.quick', 'note.daily', 'note.move', 'file.template', 'edit.image', '-', 'view.read', 'view.wrap', 'edit.vim', '-', 'settings.open'];
+    const stack = [{ label: 'Menu', items: () => [...quick, '-', more] }];
     const panel = h('div.dropdown.mobile-menu', { role: 'menu' });
     const draw = () => {
       const top = stack[stack.length - 1];
       panel.replaceChildren(
         ...(stack.length > 1 ? [h('button.mi.mi-back', { onclick: () => { stack.pop(); draw(); } }, icon('chevronDown', 'i rot90'), h('span.mi-label', {}, top.label))] : []),
-        ...resolve(top.items, this.cmds).map((it) => it === '-' ? h('div.ctx-sep') : h('button.mi', {
+        ...resolve(top.items, this.cmds).map((it) => it === '-' ? h('div.ctx-sep') : h('button.mi', { class: it === more ? 'mi-more' : '',
           disabled: it.disabled,
           onclick: () => { if (it.items) { stack.push(it); draw(); } else { this.close(); it.run?.(); } },
         }, h('span.mi-check', {}, it.checked?.() ? '✓' : ''), h('span.mi-label', {}, it.label), it.items ? icon('chevronRight', 'i mi-sub') : null)),

@@ -6,8 +6,7 @@
 import { basename, dirname, isInside, join } from '../core/paths.js';
 import { contextMenu, toast } from './dialogs.js';
 import { h, icon } from './dom.js';
-import { openCompare } from './compareView.js';
-import { compareFolders } from './folderCompare.js';
+import { openCompare, compareFolders } from './lazy.js';
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const isConflictCopy = (name) => /\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]+/.test(name);
@@ -26,6 +25,7 @@ export class Tree {
     app.on('tree-changed', (dir) => this.refreshDir(dir));
     app.on('settings', (keys) => { if (keys.some((k) => k === 'hidden' || k === 'showHidden')) this.renderAll(); });
     app.on('reveal', (p) => this.reveal(p));
+    app.on('inbox', () => this.counts());
   }
 
   hidden(name) {
@@ -67,6 +67,7 @@ export class Tree {
     if (opened.length) frag.append(h('div.tree-sec', {}, 'Opened'));
     for (const r of opened) frag.append(await this.node({ name: r.name, dir: true }, r.path, 0, r));
     this.el.replaceChildren(frag);
+    this.counts();
     this.markActive();
   }
 
@@ -84,6 +85,7 @@ export class Tree {
     entry.dir ? icon(open ? 'chevronDown' : 'chevronRight', 'i tw') : h('span.tw'),
     entry.dir ? icon(open ? 'folderOpen' : 'folder', 'i ti') : icon(conflict ? 'warn' : /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(entry.name) ? 'image' : 'fileText', 'i ti'),
     h('span.tl', {}, entry.name),
+    entry.dir && path === this.app.store.inboxDir ? h('span.tcount', { title: 'Notes in the inbox' }, String(this.app.inboxSeen?.length || '')) : null,
     root?.pinned ? icon('pin', 'i tpin') : null);
 
     row.addEventListener('click', (e) => { e.stopPropagation(); entry.dir ? this.toggle(path, row) : this.app.open(path); if (this.app.mobile && !entry.dir) this.app.emit('drawer', false); });
@@ -155,8 +157,12 @@ export class Tree {
       old ? old.replaceWith(fresh) : wrap.append(fresh);
     }
     this.applyFilter();
+    this.counts();
     this.markActive();
   }
+
+  // How many notes wait in the inbox, beside its folder.
+  counts() { for (const c of this.el.querySelectorAll('.tcount')) c.textContent = String(this.app.inboxSeen?.length || ''); }
 
   // Re-lists every expanded folder (on focus: picks up Syncthing changes).
   async refreshAll() {

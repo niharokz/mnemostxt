@@ -10,13 +10,13 @@ import { trimTrailingChanges } from '../editor/lineops.js';
 import { decode, encode, looksBinary, ansiLossy } from '../core/encoding.js';
 import { detect, byNameOf, PLAIN, isMarkdown } from '../core/languages.js';
 import { basename, dirname, extname, join, isInside, pretty, relative, validName } from '../core/paths.js';
-import { trashDirOf } from '../core/settings.js';
+import { trashDirOf, appDirOf } from '../core/settings.js';
 import { Store, stamp as stampOf } from '../core/store.js';
 import { resolveTheme, themeIdFor, applyTheme } from '../core/themes.js';
 import { FileIndex } from '../core/fileindex.js';
 import { isEncrypted, newLock, encryptBytes, decryptBytes, cryptoAvailable } from '../core/crypto.js';
-import { resolveWiki, wikiLinkAt, tagAt, headings, backlinkPattern, tagPattern, countWords, isoDate } from '../core/wiki.js';
-import { isOwnScratch, fillTemplate, needsTitle, safeName, freeName } from '../core/inbox.js';
+import { resolveWiki, wikiLinkAt, tagAt, headings, backlinkPattern, tagPattern, countWords, isoDate, fuzzyScore } from '../core/wiki.js';
+import { isOwnScratch, fillTemplate, needsTitle, safeName, freeName, isInboxName, titleOf, linkNote } from '../core/inbox.js';
 import { setWikiProvider } from '../editor/wikilinks.js';
 import { startCompletion } from '@codemirror/autocomplete';
 import { showDiff } from './diffView.js';
@@ -53,7 +53,7 @@ export class App {
     this.backupTimers = new Map();
 
     this.index = new FileIndex(backend, settings); // every file of the notes folder, built when first needed
-    this.on('tree-changed', () => this.index.invalidate());
+    this.on('tree-changed', (dir) => { this.index.invalidate(); if (dir != null && dir === this.store.inboxDir) this.refreshInbox().then(() => this.emit('inbox')); });
     setWikiProvider(() => this.noteNames());
     setUpdateHandler((u) => this.onEditorUpdate(u));
     this.panes[0].view = new EditorView({ parent: h('div.editor-host') });
@@ -97,12 +97,12 @@ export class App {
   inNotes(path) { return this.backend.notesRoot != null && path != null && isInside(path, this.backend.notesRoot); }
   get settingsPath() { return this.settings.path; }
   findDoc(path) { return this.docs.find((d) => d.path && d.path === path); }
-  fontSize() { return (this.mobile ? this.settings.get('mobileFontSize') : this.settings.get('fontSize')) + this.ui.zoom; }
+  fontSize() { return (this.mobile ? this.settings.get('phoneFontSize') : this.settings.get('fontSize')) + this.ui.zoom; }
 
   // ── settings ─────────────────────────────────────────────
   onSettings(keys) {
     this.applyLook();
-    const lookOnly = ['theme', 'themeDark', 'themeLight', 'themes', 'windowOpacity', 'panelOpacity', 'fontSize', 'mobileFontSize', 'fontFamily', 'lineHeight', 'logo', 'captureKey', 'platforms'];
+    const lookOnly = ['theme', 'themeDark', 'themeLight', 'themes', 'windowOpacity', 'panelOpacity', 'fontSize', 'mobileFontSize', 'phoneFontSize', 'phoneUiSize', 'fontFamily', 'uiFontFamily', 'lineHeight', 'logo', 'captureKey', 'toggleKey', 'autostart', 'platforms'];
     if (keys.some((k) => !lookOnly.includes(k))) {
       for (const d of this.docs) d.configStale = true;
       for (const p of this.panes) if (p.doc?.kind === 'text' && p.view) this.reconfigureDoc(p.doc);
@@ -129,8 +129,13 @@ export class App {
       if (be.android?.setIcon) { try { be.android.setIcon(s.logo === 'dark' ? 'black' : 'white'); } catch (e) { console.warn('android icon', e); } }
       be.setLogo?.(s.logo).catch((e) => console.warn('logo', e));
     }
-    // quick capture's global hotkey (desktop)
-    if (be.setCaptureKey && has('captureKey')) be.setCaptureKey(s.captureKey).catch((e) => toast(`Quick capture key ${s.captureKey}: ${e.message}`, { error: true, ms: 6000 }));
+    // hotkeys from any app (desktop): quick capture, show / hide
+    if (be.setHotkeys && has('captureKey', 'toggleKey')) be.setHotkeys(s.captureKey, s.toggleKey).catch((e) => toast(`Keys: ${e.message}`, { error: true, ms: 7000 }));
+    // start with the computer, hidden in the tray (which then has to be on)
+    if (be.setAutostart && has('autostart')) {
+      be.setAutostart(s.autostart).catch((e) => toast(`Start with the computer: ${e.message}`, { error: true, ms: 6000 }));
+      if (s.autostart && !s.keepInTray) this.settings.set({ keepInTray: true });
+    }
   }
 
   applyLook() {
@@ -142,6 +147,8 @@ export class App {
     this.backend.setWindowTheme?.(theme.mode);
     root.style.setProperty('--ed-font-size', this.fontSize() + 'px');
     if (s.fontFamily) root.style.setProperty('--ed-font', `${JSON.stringify(s.fontFamily)}, "JetBrains Mono", var(--nss-mono)`); else root.style.removeProperty('--ed-font');
+    if (s.uiFontFamily) root.style.setProperty('--ui-font', `${JSON.stringify(s.uiFontFamily)}, system-ui, sans-serif`); else root.style.removeProperty('--ui-font');
+    root.style.setProperty('--phone-ui', s.phoneUiSize + 'px');
     root.style.setProperty('--ed-line-height', String(s.lineHeight));
     this.view.requestMeasure();
   }
@@ -936,15 +943,28 @@ export class App {
     return true;
   }
 
+  // Into the notes folder's trash at once, with Undo in the toast (0.1.2).
+  // Files outside the notes folder go to the system trash and are asked about first.
   async trashPath(path) {
-    const where = this.inNotes(path) ? `${this.backend.notesName}/${trashDirOf(this.backend)}` : 'the system trash';
-    if (this.settings.get('confirmDelete') && !(await confirm('Move to trash?', `${basename(path)} goes to ${where}. You can restore it from there.`, { ok: 'Move to trash', danger: true }))) return;
+    const inNotes = this.inNotes(path);
+    const where = inNotes ? `${this.backend.notesName}/${trashDirOf(this.backend)}` : 'the system trash';
+    if ((this.settings.get('confirmTrash') || !inNotes) && !(await confirm('Move to trash?', `${basename(path)} goes to ${where}.`, { ok: 'Move to trash', danger: true }))) return;
+    const open = this.docs.filter((d) => d.path && isInside(d.path, path));
+    for (const d of open) if (this.dirty(d)) await this.save(d, { auto: true }); // what Undo brings back is what you saw
+    let to;
     try {
-      await this.backend.trash(path);
+      to = await this.backend.trash(path);
     } catch (e) { toast(e.message, { error: true }); return; }
-    for (const d of [...this.docs]) if (d.path && isInside(d.path, path)) await this.closeDoc(d, { force: true });
+    const reopen = open.map((d) => d.path);
+    for (const d of open) await this.closeDoc(d, { force: true });
     this.emit('tree-changed', dirname(path));
-    toast(`Moved ${basename(path)} to trash`);
+    if (!to) { toast(`Moved ${basename(path)} to trash`); return; }
+    toast(`Moved ${basename(path)} to trash`, { ms: 7000, action: { label: 'Undo', run: async () => {
+      try { await this.backend.rename(to, path); } catch (e) { toast(`Not restored: ${e.message}`, { error: true }); return; }
+      this.emit('tree-changed', dirname(path));
+      for (const p of reopen) await this.open(p, { focus: p === reopen[0] });
+      toast(`Restored ${basename(path)}`, { ms: 1600 });
+    } } });
   }
 
   async emptyTrash() {
@@ -1111,6 +1131,58 @@ export class App {
     if (d?.kind === 'text') this.gotoLine(d.state.doc.lines);
   }
 
+  // A shared web page (the web app's share target) as a note in the inbox,
+  // named after its title (0.1.2).
+  async clipLink({ title = '', url, selected = '' }) {
+    if (this.backend.notesRoot == null || this.backend.readOnly) return null;
+    const { name, text } = linkNote({ title, url, selected });
+    const inbox = this.store.inboxDir;
+    await this.backend.mkdirAll(inbox).catch(() => {});
+    const taken = new Set((await this.store.inboxNames()).map((n) => n.toLowerCase()));
+    const path = join(inbox, freeName(name, taken));
+    try { await this.backend.write(path, encode(text, 'UTF-8', this.settings.get('newFileEol')), null); } catch (e) { toast(`Not saved: ${e.message}`, { error: true }); return null; }
+    this.inboxChanged();
+    toast(`Saved to ${this.settings.get('inbox')}/${basename(path)}`);
+    return this.open(path);
+  }
+
+  // Notes → Move to… (Ctrl+M): a note into another folder, picked by typing
+  // part of its name. A new tab's note (naos-l_03.md) is offered a name from
+  // its first heading or line ("Grocery list.md").
+  async moveTo(path = this.active?.path) {
+    const root = this.backend.notesRoot;
+    if (!path || root == null || !this.inNotes(path)) { toast('Move to… works for notes in the notes folder'); return; }
+    if (this.backend.readOnly) { toast('The demo is read-only'); return; }
+    const d = this.findDoc(path);
+    if (d && this.dirty(d)) await this.save(d, { auto: true });
+    const files = await this.index.files({ fresh: false }).catch(() => []);
+    const appDir = join(root, appDirOf(this.backend));
+    const dirs = new Set(['']);
+    for (const f of files) { let p = dirname(f.rel); while (p && !dirs.has(p)) { dirs.add(p); p = dirname(p); } }
+    const here = relative(dirname(path), root);
+    const items = [...dirs].filter((p) => p !== here && !isInside(join(root, p), appDir)).sort().map((p) => ({ label: p || this.backend.notesName, detail: p ? '' : 'top of the notes folder', value: p || '\u0000' }));
+    const dir = await pick({ title: `Move ${basename(path)} to…`, placeholder: 'Type part of a folder name', items, score: (q, it) => fuzzyScore(q, it.label) });
+    if (dir == null) return;
+    const folder = dir === '\u0000' ? root : join(root, dir);
+    let name = basename(path);
+    if (isInboxName(name) || this.isFresh(d)) {
+      const text = d?.kind === 'text' ? this.textOf(d) : await this.backend.read(path).then((r) => decode(r.bytes).text).catch(() => '');
+      const suggest = titleOf(text);
+      if (suggest) {
+        const v = await prompt('Name the note', { label: 'File name', value: safeName(suggest) + extname(name), ok: 'Move', selectStem: true });
+        if (v == null) return;
+        if (v.trim() && validName(v.trim())) name = v.trim();
+      }
+    }
+    const taken = new Set((await this.backend.list(folder).catch(() => [])).map((i) => i.name.toLowerCase()));
+    const to = join(folder, freeName(name, taken));
+    if (!(await this.movePath(path, to))) return;
+    for (const x of this.docs) if (x.path === to) { x.untitled = null; this.loadLanguage(x, null); }
+    this.emit('docs');
+    this.updateTitle();
+    toast(`Moved to ${relative(folder, root) || this.backend.notesName}`);
+  }
+
   // File → New from template: a file of the templates folder, with {date} {time}
   // {device} {title} filled in its name and text, saved in the inbox.
   async newFromTemplate(path = null) {
@@ -1267,7 +1339,6 @@ export class App {
     // 0.1.1: opened folders are not kept, pinned ones are
     if (Array.isArray(s?.pins)) this.pins = s.pins.filter((p) => typeof p === 'string');
     if (Array.isArray(s?.closed)) this.closed = s.closed.slice(0, 200);
-    this.ui.mini = false;
     this.session = s;
     return s;
   }
@@ -1304,21 +1375,22 @@ export class App {
   }
 
   // Step 2: reopen the tabs, with unsaved edits from their backups.
+  // Restores the last session. The tab you were on opens first and shows at
+  // once; the other tabs are read meanwhile (several at a time) and slot in
+  // around it in their old order (0.1.2: faster start).
   async restore() {
     const s = this.session;
+    const tabs = s?.tabs || [];
     const backups = new Set(await this.store.backupList().catch(() => []));
-    let activeDoc = null, rightDoc = null;
-    await this.refreshInbox();
-    for (const t of s?.tabs || []) {
+    this.refreshInbox().then(() => this.emit('inbox')); // names for new tabs; not needed for the first paint
+    const build = async (t) => {
       const backup = backups.has(t.id) ? await this.store.backupRead(t.id).catch(() => null) : null;
       let d = null;
       if (t.path) {
-        const st = await this.backend.stat(t.path).catch(() => null);
-        if (st && !st.dir) {
-          try {
-            const r = await this.backend.read(t.path);
-            d = this.docFromBytes(t.path, r, { encoding: t.kind === 'text' && t.encoding !== decode(r.bytes).encoding ? t.encoding : null, lang: t.lang, asText: t.kind === 'text' && backup != null });
-          } catch { d = null; }
+        let r = null;
+        try { r = await this.backend.read(t.path); } catch (e) { r = e.code === 'NOT_FOUND' || e.code === 'INVALID' ? null : undefined; }
+        if (r && r.size <= MAX_OPEN) {
+          d = this.docFromBytes(t.path, r, { encoding: t.kind === 'text' && t.encoding !== decode(r.bytes).encoding ? t.encoding : null, lang: t.lang, asText: t.kind === 'text' && backup != null });
         } else if (backup != null) {
           d = this.makeTextDoc({ path: t.path, text: '', encoding: t.encoding || 'UTF-8', eol: t.eol, lang: t.lang });
           d.conflict = 'deleted';
@@ -1326,7 +1398,7 @@ export class App {
       } else if (backup != null) {
         d = this.makeTextDoc({ path: null, untitled: this.freshStem(), text: '', encoding: t.encoding || 'UTF-8', eol: t.eol, lang: t.lang });
       }
-      if (!d) { backups.delete(t.id); continue; }
+      if (!d) return null;
       d.id = t.id;
       // a new tab's note keeps its tab name while it stays in the inbox
       if (t.untitled && t.path && d.kind === 'text' && /^[\w-]+_\d{2,}$/.test(t.untitled) && dirname(t.path) === this.store.inboxDir) d.untitled = t.untitled;
@@ -1340,21 +1412,40 @@ export class App {
         const len = d.state.doc.length;
         d.state = d.state.update({ selection: EditorSelection.range(Math.min(t.sel.a, len), Math.min(t.sel.h, len)) }).state;
       }
-      backups.delete(t.id);
-      this.docs.push(d);
-      if (t.id === s.active) activeDoc = d;
-      if (t.id === s.right && d.kind === 'text') rightDoc = d;
+      return d;
+    };
+    const firstAt = Math.max(0, tabs.findIndex((t) => t.id === s.active));
+    const out = new Array(tabs.length).fill(null);
+    // 1. the tab you were on
+    if (tabs.length) {
+      out[firstAt] = await build(tabs[firstAt]);
+      if (out[firstAt]) {
+        this.docs.push(out[firstAt]);
+        this.activate(out[firstAt], { focus: true });
+        this.emit('docs');
+      }
     }
-    for (const orphan of backups) this.store.backupDelete(orphan).catch(() => {});
+    // 2. the rest, a few at a time, then in their order
+    let next = 0;
+    const rest = tabs.map((t, i) => i).filter((i) => i !== firstAt);
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      while (next < rest.length) { const i = rest[next++]; out[i] = await build(tabs[i]); }
+    }));
+    const first = out[firstAt];
+    const openedMeanwhile = this.docs.filter((d) => !out.includes(d)); // tabs opened while the rest loaded
+    this.docs = [...out.filter(Boolean), ...openedMeanwhile];
+    const kept = new Set(this.docs.map((d) => d.id));
+    for (const id of backups) if (!kept.has(id)) this.store.backupDelete(id).catch(() => {});
     if (this.store.legacy) { // moved from 0.0.1's data folder: copy the backups over, then forget the old ones
       await Promise.all(this.docs.filter((d) => this.dirty(d)).map((d) => this.store.backupWrite(d.id, this.textOf(d)).catch(() => {})));
       await this.store.finishMigration();
       this.writeSession();
     }
+    const rightDoc = this.docs.find((d) => d.id === s?.right && d.kind === 'text') || null;
     this.emit('docs');
     this.emit('roots');
-    if (this.docs.length) this.activate(activeDoc && activeDoc !== rightDoc ? activeDoc : this.docs.find((x) => x !== rightDoc) || this.docs[0], { focus: true });
-    else this.emit('active', null);
+    if (!first && this.docs.length) this.activate(this.docs.find((x) => x !== rightDoc) || this.docs[0], { focus: true });
+    else if (!this.docs.length) this.emit('active', null);
     // split view comes back with the same right-hand tab
     if (this.ui.split && !this.mobile && rightDoc && this.active !== rightDoc) {
       this.setSplit(true);
