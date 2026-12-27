@@ -30,6 +30,7 @@ async function req(method, url, { body, json, raw } = {}) {
 
 const q = (p) => encodeURIComponent(p);
 
+// The backend of the web app: files through the server's API.
 export async function createWebBackend() {
   const api = new URL('../api/', location.href).pathname; // works under /app/
   const me = await req('GET', api + 'me');

@@ -18,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 class CaptureActivity : Activity() {
+  /** The small window for a quick note: text field, save, cancel. */
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val dp = resources.displayMetrics.density

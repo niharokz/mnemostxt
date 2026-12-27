@@ -7,12 +7,12 @@ UI (once). GitLab mirrors the repository to GitHub and Codeberg.
 
 | What | Where |
 |---|---|
-| CI: checks on every push and merge request; release builds on `vX.Y.Z` | `.gitlab-ci.yml` |
+| CI: nothing on a push or merge request; on `vX.Y.Z` a release build that waits for ▶ | `.gitlab-ci.yml` |
 | Changelog in Keep a Changelog format, `[Unreleased]` first | `CHANGELOG.md` |
 | Release notes on the release page = that version's changelog section | `scripts/upload-release.sh` |
 | Permanent download links (`/-/releases/permalink/latest/downloads/mnemostxt.apk`, `.deb`, `-setup.exe`) | `release:` in `.gitlab-ci.yml` |
 | Issue templates (Bug, Feature, Release checklist) and a merge request template | `.gitlab/` |
-| Pipeline and release badges | top of `README.md` |
+| Release badge | top of `README.md` |
 | One-command release | `scripts/release.sh` ([RELEASING.md](RELEASING.md)) |
 
 ## Once, in the GitLab UI
@@ -25,7 +25,7 @@ UI (once). GitLab mirrors the repository to GitHub and Codeberg.
 
 **Settings → General**
 - *Badges*: none needed (the README carries them), or add the same two here.
-- *Merge requests*: "Pipelines must succeed" on; "Delete source branch" on by default.
+- *Merge requests*: "Pipelines must succeed" **off** (a merge request has no pipeline, so it could never be merged); "Delete source branch" on by default.
 - *Visibility*: Issues, Repository, CI/CD, Releases, Package registry on.
 
 **Settings → CI/CD**
@@ -50,6 +50,7 @@ to it if the milestone has the same name as the release.
 ## A change, start to finish
 
 1. An issue (template *Bug* or *Feature*), labelled, maybe in a milestone.
-2. A branch and a merge request (template *Default*): the checks run; add the
+2. A branch and a merge request (template *Default*); the checks run on the
+   maintainer's server, not here; add the
    change to `## [Unreleased]` in `CHANGELOG.md`.
-3. Merge. When enough is in `[Unreleased]`: `sh scripts/release.sh`.
+3. Merge. When enough is in `[Unreleased]`: `sh scripts/release.sh --checked`.

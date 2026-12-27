@@ -1,7 +1,7 @@
 # The release runner
 
-Check jobs run on GitLab's shared runners. The **release build** (a `vX.Y.Z`
-tag) runs on the homelab, in **gtlbrunner**: the private Docker runner that
+No check runs on GitLab. The **release build** (▶ on `release-files` in the
+pipeline of a `vX.Y.Z` tag) runs on the homelab, in **gtlbrunner**: the private Docker runner that
 builds the release files of all your apps. Its `INTEGRATION.md` is the
 contract this repository follows; its `README.md` has the set-up. This page
 lists what mnemostxt needs from it.

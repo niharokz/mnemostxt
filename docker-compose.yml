@@ -1,5 +1,16 @@
-# mnemostxt web — your notes folder in the browser (the desktop and Android
-# apps do not need this). Every personal value comes from .env.
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 06-10-2026
+#       SOURCE [docker-compose.yml] LAST MODIFIED ON 27-12-2026
+#
+
+# mnemostxt web: your notes folder in the browser. The desktop and Android apps do not need this.
+# Every value of yours comes from .env (see .env.example).
 services:
   mnemostxt:
     build: .
@@ -7,8 +18,9 @@ services:
     container_name: mnemostxt
     restart: unless-stopped
     init: true
-    user: "${PUID:-1000}:${PGID:-1000}"          # writes notes as your user, not root
-    # Only these variables reach the container, so a shared .env is safe.
+    user: "${PUID:-1000}:${PGID:-1000}"      # files are written as you, not as root
+
+    # only these reach the container, so .env can be shared by all apps
     environment:
       TZ: ${TZ:-UTC}
       MNEMOSTXT_USER: ${MNEMOSTXT_USER:?set MNEMOSTXT_USER in .env}
@@ -33,18 +45,26 @@ services:
       MNEMOSTXT_URL_EXE: ${MNEMOSTXT_URL_EXE:-}
       MNEMOSTXT_URL_DEB: ${MNEMOSTXT_URL_DEB:-}
       MNEMOSTXT_URL_SOURCE: ${MNEMOSTXT_URL_SOURCE:-}
+
+    # folders
     volumes:
       - ${NOTE_PATH:?set NOTE_PATH in .env}:/notes
       - mnemostxt-state:/state                    # remembered bans, the demo's sample copy
+
+    # no open port: the reverse proxy reaches mnemostxt:8080. For a quick local test add: ports: ["127.0.0.1:8080:8080"]
+    networks: [homelab]
+
+    # limits
+    mem_limit: 512m
+    pids_limit: 256
+    stop_grace_period: 20s
+
+    # locked down: fixed files, no rights of root
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    pids_limit: 256
-    mem_limit: 512m
-    networks: [proxy]
-    # No published port: the reverse proxy reaches mnemostxt:8080 on the shared network.
-    # For a quick local test add:  ports: ["127.0.0.1:8080:8080"]
-    stop_grace_period: 20s
+
+    # log: 3 files of 10 MB
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -52,7 +72,8 @@ services:
 volumes:
   mnemostxt-state:
 
+# one network for all apps, made once with: docker network create homelab
 networks:
-  proxy:
+  homelab:
     name: ${MNEMOSTXT_NETWORK:-homelab}
     external: true

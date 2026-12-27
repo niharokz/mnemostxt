@@ -10,6 +10,7 @@ import { resolveTheme, themeIdFor, applyTheme } from '../core/themes.js';
 import { join } from '../core/paths.js';
 import { h, logo, setLogoMode } from './dom.js';
 
+// The quick capture window of the desktop (opened by a hotkey).
 export async function startCapture(backend) {
   const settings = new Settings(backend);
   await settings.load();

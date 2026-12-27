@@ -188,6 +188,7 @@ def receiver(cls, label, xml):
         </receiver>'''
 
 
+# Puts the widgets and the capture window into the generated Android manifest, once.
 def widgets():
     p = GEN / "app" / "src" / "main" / "AndroidManifest.xml"
     s = p.read_text()

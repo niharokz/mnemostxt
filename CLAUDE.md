@@ -47,13 +47,13 @@ is not in git. This file is public: no host names, home paths or domains here.
    | `app/` | `cd app && cargo fmt --check && cargo test --locked` |
    | always | `sh scripts/check-version.sh && sh scripts/check-public.sh` |
 
-   `gofmt -l` must print nothing. If a tool is not installed here, say so and
-   let GitLab run that check. Never report a check as passed if it did not run.
-5. Commit, push the branch, then watch GitLab:
-   `sh .claude/skills/release/ci.sh wait <branch>`
-   (exit 0 passed, 1 failed, 2 still running: run it again).
-6. If a job failed, read it with `ci.sh log <job-id>`, fix the cause, push again.
-   After two failed attempts, stop and explain.
+   `gofmt -l` must print nothing. If a tool is not installed here, say so: step 5
+   runs that check. Never report a check as passed if it did not run.
+5. Commit, then test the commit with `relay-check mnemostxt` and, when `server/`
+   changed, `relay-check mnemostxt-server` (where it is: `CLAUDE.local.md`, or the
+   `CLAUDE.md` of the workspace). GitLab checks nothing: a push starts no job.
+6. If it failed, read the end of the log it shows, fix the cause, commit, check
+   again. After two failed attempts, stop and explain.
 7. Report what changed, what was tested and what was not. Merge into `main`
    only when the user says so.
 

@@ -8,7 +8,7 @@ allowed-tools: Bash(sh scripts/release.sh --dry-run *) Bash(sh scripts/check-ver
 
 # Release MnemoTXT: $ARGUMENTS
 
-`scripts/release.sh` does the work: bump, push, wait for checks, tag, wait for
+`scripts/release.sh` does the work: bump, push, tag, wait for
 the build, verify the downloads, deploy. Never do those steps by hand, except
 where "When it stops" says so.
 
@@ -29,6 +29,10 @@ someone's work to get past it.
 
     sh scripts/release.sh --dry-run X.Y.Z
 
+Then test the commit: `relay-check mnemostxt` and `relay-check mnemostxt-server`
+(where it is: the `CLAUDE.md` of the workspace). Both must pass, exit 0. GitLab
+checks nothing.
+
 Any ✗ stops here. Explain it and suggest the fix. For an empty `[Unreleased]`,
 draft entries from `git log` since the last tag and show them first.
 
@@ -40,9 +44,10 @@ X.Y.Z?" and wait for a yes. This is the only question if all goes well.
 
 ## 5. Release
 
-    nohup sh scripts/release.sh X.Y.Z --yes > /tmp/mnemostxt-release.log 2>&1 &
+    nohup sh scripts/release.sh X.Y.Z --checked --yes > /tmp/mnemostxt-release.log 2>&1 &
 
-It takes 10 to 90 minutes. Read the log every few minutes until the
+After the tag, GitLab waits: ask the user to press ▶ on `release-files` in the
+pipeline the log names. It takes 10 to 90 minutes. Read the log every few minutes until the
 `── status ──` block appears. Never start a second one while it runs.
 
 ## 6. Report
@@ -58,7 +63,6 @@ It takes 10 to 90 minutes. Read the log every few minutes until the
 
 Read the ✗ line. Find the failed job and its error:
 
-    sh .claude/skills/release/ci.sh status main
     sh .claude/skills/release/ci.sh status vX.Y.Z
     sh .claude/skills/release/ci.sh log JOB_ID
 
@@ -68,13 +72,13 @@ pushed**: it would refuse, or move on to another version.
 | Where | What to do |
 |---|---|
 | Before the bump | Nothing changed. Fix it and start again at step 2. |
-| Checks failed on `main` | The version is bumped, no tag exists. See A. |
+| It stopped after the bump, before the tag | The version is bumped, no tag exists. See A. |
 | Release build failed | The tag exists and is protected. See B. |
 | Network or closed session after the tag | Step 5 with `--continue`. |
 | Deploy failed | The release is fine and the old web app was put back. Report it and give the deploy command. |
 
-**A.** Fix the cause and show the fix. After a yes, commit, push `main`, and
-wait for `ci.sh wait main` to exit 0. Then:
+**A.** Fix the cause and show the fix. After a yes, commit, test the commit with
+relay-check (both names, exit 0) and push `main`. Then:
 
     git tag -a vX.Y.Z -m "mnemostxt X.Y.Z"
     git push origin vX.Y.Z
@@ -88,7 +92,7 @@ and run step 5 with `--continue`.
 - `pull access denied for mnemostxt-builder`: the builder image is missing on
   the runner. Ask the user to run `./build.sh -image mnemostxt` in the
   gtlbrunner folder, then press Retry.
-- A real bug: fix it on `main` as in A, up to the green checks. Then ask the
+- A real bug: fix it on `main` as in A, up to the passed checks. Then ask the
   user to delete the tag `vX.Y.Z` in GitLab (Code → Tags), and the release if
   one exists. Only after they confirm:
 

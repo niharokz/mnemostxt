@@ -25,6 +25,7 @@ function unframe(r) {
   return { bytes, mtime, size: bytes.length };
 }
 
+// The backend of the desktop and Android apps: files through Tauri.
 export async function createTauriBackend() {
   const info = await call('app_info');
   const mobile = info.platform === 'android';

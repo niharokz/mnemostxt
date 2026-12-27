@@ -55,6 +55,7 @@ func main() {
 	}
 }
 
+// serve loads the settings, opens the notes folder and runs the web server until a stop signal.
 func serve() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	cfg, err := config.Load(config.Getenv)

@@ -12,6 +12,7 @@ const SAMPLE = {
   'server/taskmaster/event_update.py': 'def main():\n    for e in load():\n        print(e)  # TODO\n\nif __name__ == "__main__":\n    main()\n',
 };
 
+// A backend in memory with sample notes, for tests and the browser preview.
 export function createMemoryBackend() {
   const files = new Map(); // path -> {bytes, mtime}
   const dirs = new Set(['/', '/home', '/home/demo', '/home/demo/notes']);

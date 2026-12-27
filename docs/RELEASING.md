@@ -1,8 +1,8 @@
 # Releasing
 
 One version for everything (Linux, Windows, Android, web). A tag `vX.Y.Z`
-makes GitLab build the three installers on your runner ([RUNNER.md](RUNNER.md))
-and publish a release with permanent download links. `scripts/release.sh` does
+makes a pipeline that waits: ▶ on `release-files` builds the three installers on
+your runner ([RUNNER.md](RUNNER.md)) and publishes a release with permanent download links. `scripts/release.sh` does
 the whole thing on the release machine and tells you what happened.
 
 ## While you work
@@ -38,8 +38,8 @@ goes in the repository.
 ```sh
 git pull
 sh scripts/release.sh --dry-run     # only the checks, changes nothing
-sh scripts/release.sh               # next patch: 0.0.2 -> 0.0.3
-sh scripts/release.sh minor         # 0.0.2 -> 0.1.0   (major, or an exact 1.2.3, work too)
+sh scripts/release.sh --checked     # next patch: 0.0.2 -> 0.0.3
+sh scripts/release.sh --checked minor  # 0.0.2 -> 0.1.0   (major, or an exact 1.2.3, work too)
 ```
 
 What it does, stopping at the first problem with a clear ✗ line:
@@ -48,19 +48,19 @@ What it does, stopping at the first problem with a clear ✗ line:
 |---|---|
 | Pre-flight | tools, token, on `main`, no uncommitted changes, not behind `origin`, `[Unreleased]` has entries, version files agree, `check-public.sh` finds nothing private, deploy folder exists |
 | Bump | `VERSION`, `frontend/package.json` and `-lock.json`, `app/Cargo.toml` and `Cargo.lock`, `app/tauri.conf.json`; `CHANGELOG.md`: `[Unreleased]` becomes `[X.Y.Z] - today`, a new empty `[Unreleased]` above it, compare links at the bottom |
-| Push | commit `release: mnemostxt X.Y.Z`, push `main`, **wait for its check pipeline** |
-| Tag | annotated `vX.Y.Z` (message = the changelog section), push, **wait for the release pipeline** (deb, exe, apk; ~10 min on the homelab runner) |
+| Push | commit `release: mnemostxt X.Y.Z`, push `main` (this starts nothing) |
+| Tag | annotated `vX.Y.Z` (message = the changelog section), push; **you press ▶ on `release-files`**, it waits for that pipeline (deb, exe, apk; ~10 min on the homelab runner) |
 | Verify | the GitLab release exists with its 4 files; the 3 permanent download links answer |
 | Deploy | `scripts/deploy.sh` (below): the web app is replaced in seconds, and put back if the new one does not answer |
 | Report | every step with ✓ / ! / ✗ and the links |
 
-Options: `--yes` (no question), `--no-deploy`, `--no-wait` (push the tag and
+Options: `--checked` (you say that this commit passed its checks: needed), `--yes` (no question), `--no-deploy`, `--no-wait` (push the tag and
 stop), `--continue` (see *A release stopped* below).
 
 To release and log out, run it in the background:
 
 ```sh
-nohup sh scripts/release.sh --yes > ~/release.log 2>&1 &
+nohup sh scripts/release.sh --checked --yes > ~/release.log 2>&1 &
 tail -f ~/release.log          # Ctrl+C stops only the reading
 ```
 
@@ -79,9 +79,6 @@ and link, and the release build's own steps as they finish:
   ✓ release pipeline passed
 ```
 
-Report-only jobs (`govulncheck`, `cargo-audit`, `npm-audit`) show
-*failed (allowed to fail)*; they never stop a release.
-
 A push that reaches GitLab but fails for another push address of `origin`
 (a mirror that is down) is a `!` warning, not a stop. Push it again later:
 `git push origin main` and `git push origin vX.Y.Z`.
@@ -90,10 +87,9 @@ A push that reaches GitLab but fails for another push address of `origin`
 
 `release.sh` refuses to start, and changes nothing, unless:
 
-- the code being released is pushed and **its checks passed** on GitLab (it
-  waits when they are still running). The release commit and the tag do not
-  run the full checks again (`.gitlab-ci.yml`), so this is what makes a
-  release tested;
+- the code being released is pushed, and you say with `--checked` that **its
+  checks passed** (relay-check for `mnemostxt` and `mnemostxt-server`). GitLab
+  runs no checks, so this is what makes a release tested;
 - the **builder image** the release job uses (`mnemostxt-builder:N`) is on
   this machine. If it is missing and `GTLB_DIR` (the gtlbrunner folder) is
   set in `release.env`, it is built first with gtlbrunner, its builder capped
@@ -102,22 +98,9 @@ A push that reaches GitLab but fails for another push address of `origin`
 
 ## GitLab compute minutes
 
-GitLab's shared runners count compute minutes (free tier: 400 a month, reset
-on the 1st); your own runner counts nothing. Only the checks use shared
-runners, and only what is needed:
-
-| Pipeline | Shared-runner jobs |
-|---|---|
-| a code push | `versions`, `public`, `npm-audit`, `gitleaks` always; `frontend`, `app` (the largest, ~5 min), `server`, `govulncheck`, `web-image`, `cargo-audit` only when their part changed |
-| the release commit | `versions`, `public` |
-| the tag | `versions`, `release` (a few seconds); the build runs on your runner |
-
-A newer push cancels the checks of an older one. Where the minutes went:
-
-```sh
-sh scripts/ci-usage.sh               # this month, per job and per pipeline
-sh scripts/ci-usage.sh 2026-11-01    # since a day
-```
+GitLab's shared runners count compute minutes. Since a push starts nothing, only
+the short `release` job uses them (a few seconds); the build runs on your runner,
+the checks on your server. `sh scripts/ci-usage.sh` shows where they went.
 
 ## Deploy the web app
 
@@ -158,11 +141,6 @@ it has passed), checks the release and deploys. Nothing is bumped or tagged.
 **A job failed.** The report names the failing job and its link. Fix the
 problem, commit and push to `main`. Then:
 
-- **The check pipeline on main failed**: nothing was tagged. Fix and run
-  `release.sh` again — but the version was already bumped and pushed, so
-  release the *same* version by hand: `git tag -a vX.Y.Z -m "mnemostxt X.Y.Z"
-  && git push origin vX.Y.Z`, or bump again with `release.sh` (skipping a
-  number is fine).
 - **The release pipeline failed**: `v*` tags are protected, so GitLab refuses
   to move them. GitLab → **Code → Tags** → delete `vX.Y.Z` (and, if they
   exist, the release in **Deploy → Releases** and its files in

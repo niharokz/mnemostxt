@@ -86,6 +86,7 @@ class WidgetConfigActivity : Activity() {
       }
     }
 
+  /** Builds the settings page of a widget: what it shows, colours, text size. */
   private fun build() {
     val notes = Inbox.notesDir(this)
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(20)) }

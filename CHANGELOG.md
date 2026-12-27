@@ -9,6 +9,16 @@ turns that section into the new version, and the release page on GitLab shows it
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-27
+
+Nothing new to see: MnemoTXT's settings files now have the same shape as those of the other apps.
+
+### Changed
+
+- `docker-compose.yml`, `.env.example` and `Dockerfile`: a header with the date of the last change, and the same order and headings as the other apps.
+- Code: one line above each long function says what it does.
+- README: a picture.
+
 ## [0.1.2] - 2026-12-24
 
 ### Added
@@ -468,7 +478,8 @@ First release. mnemostxt replaces mnemos.
 - Collapsible menu bar (Alt opens it), nss dark and light themes.
 - Web: sign-in with rate limiting and bans, home page with download links.
 
-[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.2...main
+[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.3...main
+[0.1.3]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.2...v0.1.3
 [0.1.2]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.1...v0.1.2
 [0.1.1]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.0...v0.1.1
 [0.1.0]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.0.9...v0.1.0

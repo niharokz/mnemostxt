@@ -49,6 +49,7 @@ function fatal(e) {
     h('button', { onclick: () => location.reload() }, 'Try again'))));
 }
 
+// Starts the app: finds the backend, loads settings, opens the last tabs.
 async function start() {
   let backend;
   try {

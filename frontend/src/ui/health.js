@@ -12,6 +12,7 @@ import { dirname, join } from '../core/paths.js';
 
 const size = (n) => (n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
+// Check notes: conflict copies, empty notes, broken links, very large files.
 export async function healthCheck(app) {
   const be = app.backend;
   const body = h('div.health', {}, h('p.muted', {}, 'Reading the notes folder…'));

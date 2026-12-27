@@ -273,6 +273,7 @@ func (a *Auth) Register(mux *http.ServeMux) {
 	})
 }
 
+// login checks name, password and code, counts failures and gives the session cookie.
 func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Header.Get(httpx.Header) == "" || !httpx.SameOrigin(r) {

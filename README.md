@@ -7,10 +7,11 @@
 <p align="center"><sub>The app is called <b>MnemoTXT</b>; the command, package, repository and folders stay lowercase: <code>mnemostxt</code>.</sub></p>
 
 <p align="center">
-  <a href="https://gitlab.com/niharokz/mnemostxt/-/pipelines"><img src="https://gitlab.com/niharokz/mnemostxt/badges/main/pipeline.svg" alt="pipeline"></a>
   <a href="https://gitlab.com/niharokz/mnemostxt/-/releases"><img src="https://gitlab.com/niharokz/mnemostxt/-/badges/release.svg" alt="release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-3a807a" alt="MIT"></a>
 </p>
+
+![MnemoTXT with its folder sidebar and a Markdown note](docs/screenshots/editor.webp)
 
 | Download | |
 |---|---|
@@ -183,15 +184,16 @@ cd ../server && go test -mod=vendor ./...
 Write changes under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), then:
 
 ```sh
-sh scripts/release.sh           # checks, bump, push, wait for CI, tag, wait for the build,
+sh scripts/release.sh --checked # bump, push, tag, wait until you start the build in GitLab (▶),
                                 # verify the release and download links, deploy, report
 sh scripts/release.sh --continue  # a release that stopped after its tag
 sh scripts/deploy.sh            # deploy the web app again (rolls back if it does not answer)
 sh scripts/ci-usage.sh          # GitLab compute minutes this month, per job and pipeline
 ```
 
-A version tag builds all three installers on your own GitLab runner (the
-shared gtlbrunner project) and publishes a release with permanent download
+A push starts nothing on GitLab: the checks run on the maintainer's own server.
+On a version tag, ▶ on `release-files` builds all three installers on your own
+GitLab runner (the shared gtlbrunner project) and publishes a release with permanent download
 links. The build in image `mnemostxt-builder:5` limits itself so the machine
 stays healthy: a share of the CPUs (the job's quota, else all but 3), at most
 70 % of the memory cap, low priority, one target at a time, and a pause while

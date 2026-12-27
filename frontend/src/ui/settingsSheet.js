@@ -27,6 +27,7 @@ const SECTIONS = [
   ['device', 'This device'],
 ];
 
+// The settings window with its sections.
 export function showSettings(app, ui, first = app.ui.prefsSection || 'simple') {
   const s = app.settings;
   const be = app.backend;

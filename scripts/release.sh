@@ -6,7 +6,8 @@
 #   sh scripts/release.sh major      0.0.2 -> 1.0.0
 #   sh scripts/release.sh 0.2.0      an exact version
 #
-# Options: --dry-run (only the checks), --yes (no questions), --no-deploy,
+# Options: --checked (this commit passed relay-check: GitLab tests nothing),
+#          --dry-run (only the checks), --yes (no questions), --no-deploy,
 #          --no-wait (push the tag, do not wait for the build),
 #          --continue (a release that stopped after its tag: wait for its
 #          build, check it, deploy; nothing is bumped or tagged again).
@@ -16,11 +17,12 @@
 #      filled in, version files agree, nothing private in the repo
 #   2. bump: VERSION, package.json/-lock, Cargo.toml/.lock, tauri.conf.json;
 #      CHANGELOG "Unreleased" becomes "[X.Y.Z] - today"
-#   2b. the code being released passed its own checks on GitLab (the commit
-#      before the release commit); the builder image is on this machine
+#   2b. the code being released is pushed and you said --checked; the builder
+#      image is on this machine
 #      (built first, CPU-capped, when GTLB_DIR is set in release.env)
-#   3. commit and push main, wait for its check pipeline to pass
-#   4. tag vX.Y.Z and push it, wait for the release pipeline (deb, exe, apk);
+#   3. commit and push main (a push starts nothing on GitLab)
+#   4. tag vX.Y.Z and push it; you start release-files there (▶), it waits
+#      for that pipeline (deb, exe, apk);
 #      every GitLab job is shown as it starts and ends, and the release
 #      build's own steps as they finish
 #   A push that reaches GitLab but not another push address (a mirror that is
@@ -61,17 +63,18 @@ report() {
 }
 
 # ── arguments ───────────────────────────────────────────────────────────────
-BUMP=patch DRY=0 YES=0 DEPLOY=1 WAIT=1 CONT=0
+BUMP=patch DRY=0 YES=0 DEPLOY=1 WAIT=1 CONT=0 CHECKED=0
 for a in "$@"; do
   case "$a" in
     patch|minor|major) BUMP=$a ;;
     [0-9]*.[0-9]*.[0-9]*) BUMP=$a ;;
+    --checked) CHECKED=1 ;;
     --dry-run) DRY=1 ;;
     --yes|-y) YES=1 ;;
     --no-deploy) DEPLOY=0 ;;
     --no-wait) WAIT=0 ;;
     --continue) CONT=1 ;;
-    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) echo "unknown argument: $a (see --help)"; exit 2 ;;
   esac
 done
@@ -157,19 +160,13 @@ elif [ "$DEPLOY" = 1 ]; then
   DEPLOY=0
 fi
 
-# The code must have passed its checks: GitLab runs the full checks on code
-# pushes, but only the cheap ones on the release commit and the tag
-# (.gitlab-ci.yml), so a release is only made from a pushed, checked HEAD.
-HEAD_SHA=$(git rev-parse HEAD) HEAD_WAIT=0
+# The code must have passed its checks. GitLab runs none (.gitlab-ci.yml), so
+# the person who releases says it: relay-check, mnemostxt and mnemostxt-server.
 if [ "$CONT" = 0 ]; then
-  [ "$ahead" -eq 0 ] || fail "$ahead commit(s) not pushed yet: git push origin $MAIN_BRANCH, let its pipeline pass, then release"
-  hp=$(api "/pipelines?ref=$MAIN_BRANCH&sha=$HEAD_SHA&per_page=1" | json "j[0]['status'] if j else ''") || hp=""
-  case "$hp" in
-    success) ok "the code passed its checks ($(git rev-parse --short HEAD))" ;;
-    running|pending|created|waiting_for_resource|preparing) ok "the code's checks are still running: waiting for them first"; HEAD_WAIT=1 ;;
-    "") fail "GitLab has no pipeline for $(git rev-parse --short HEAD): push it and let its checks pass first" ;;
-    *) fail "the checks of $(git rev-parse --short HEAD) $hp: fix that first ($WEB/-/pipelines?ref=$MAIN_BRANCH)" ;;
-  esac
+  [ "$ahead" -eq 0 ] || fail "$ahead commit(s) not pushed yet: git push origin $MAIN_BRANCH, then release"
+  if [ "$CHECKED" = 1 ]; then ok "you say that $(git rev-parse --short HEAD) passed its checks (--checked)"
+  elif [ "$DRY" = 1 ]; then warn "a release needs --checked: relay-check passed for $(git rev-parse --short HEAD)"
+  else fail "did $(git rev-parse --short HEAD) pass its checks? Run relay-check for mnemostxt and mnemostxt-server, then add --checked. Nothing was changed."; fi
 fi
 
 # The release job runs in the builder image on this machine. Without it the
@@ -287,10 +284,6 @@ if [ "$NEED_IMAGE" = 1 ]; then
   docker image inspect "$BUILDER_IMAGE" >/dev/null 2>&1 || fail "gtlbrunner finished, but $BUILDER_IMAGE is still missing (tail -30 $log). Nothing was changed."
   ok "builder image $BUILDER_IMAGE built"
 fi
-if [ "$HEAD_WAIT" = 1 ]; then
-  step "Checks of the code"
-  wait_pipeline "$MAIN_BRANCH" "$HEAD_SHA" "code checks"
-fi
 
 if [ "$CONT" = 0 ]; then
 # ── 2. bump ─────────────────────────────────────────────────────────────────
@@ -334,16 +327,13 @@ sh scripts/check-version.sh "v$NEW" >/dev/null || fail "version files disagree a
 ok "VERSION, package.json, package-lock.json, Cargo.toml, Cargo.lock, tauri.conf.json → $NEW"
 ok "CHANGELOG: [Unreleased] → [$NEW] - $TODAY"
 
-# ── 3. commit, push main, wait for the checks ───────────────────────────────
+# ── 3. commit, push main ────────────────────────────────────────────────────
 step "Commit and push $MAIN_BRANCH"
 git add VERSION CHANGELOG.md frontend/package.json frontend/package-lock.json app/Cargo.toml app/Cargo.lock app/tauri.conf.json
 git commit -q -m "release: mnemostxt $NEW" || fail "git commit failed"
 SHA=$(git rev-parse HEAD)
 push_ref "HEAD:$MAIN_BRANCH" "commit $(git rev-parse --short HEAD)" "/repository/commits/$SHA" "$MAIN_BRANCH"
 ok "pushed $(git rev-parse --short HEAD) to $PUSH_REMOTES"
-
-step "Checks on $MAIN_BRANCH"
-wait_pipeline "$MAIN_BRANCH" "$SHA" "check pipeline"
 
 # ── 4. tag, wait for the release build ──────────────────────────────────────
 step "Tag v$NEW"
@@ -362,6 +352,7 @@ if [ "$WAIT" = 0 ]; then
   report; exit 0
 fi
 step "Release build (deb, exe, apk)"
+note "it waits for you: $WEB/-/pipelines?ref=v$NEW, then ▶ on $RELEASE_JOB"
 wait_pipeline "v$NEW" "$SHA" "release pipeline"
 
 # ── 5. post-release checks ──────────────────────────────────────────────────

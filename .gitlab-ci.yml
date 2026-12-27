@@ -1,193 +1,60 @@
-# mnemostxt CI/CD
+# mnemostxt on GitLab: a push or a merge request starts nothing.
 #
-#   a push or merge request (GitLab shared runners; they cost compute minutes,
-#   400 a month on the free tier, so each check runs only when it is needed)
-#     check    frontend tests + build, Go vet/test, Rust fmt/test, web image: each
-#              only when its part changed; versions and no secrets: always
-#     audit    known vulnerabilities in dependencies (npm, Go, Rust) and leaked secrets;
-#              report only (allow_failure): never blocks a release
-#   the release commit ("release: mnemostxt X.Y.Z", only version numbers and
-#   the changelog): versions and no secrets only. release.sh releases only a
-#   HEAD whose full checks passed.
-#   a version tag vX.Y.Z: versions, then your own Docker runner (tag "mnemostxt-app")
-#     build    mnemostxt-X.Y.Z-amd64.deb, mnemostxt-X.Y.Z-setup.exe, mnemostxt-X.Y.Z.apk
-#     release  files into the package registry + a GitLab release with permanent links:
-#              …/-/releases/permalink/latest/downloads/mnemostxt.apk  (and .deb, -setup.exe)
-#   The tag's code is the release commit's, already checked: nothing runs twice.
+# The checks run on the maintainer's own server (relay-check) before a version is offered, and Relay builds the
+# release there and uploads its files. A tag vX.Y.Z then starts one small job, "page", which makes the release page with
+# links to them. release-files and release are the second way, for the day the server cannot build: they wait, and only
+# ▶ on release-files starts them.
 #
-# Release: changes under [Unreleased] in CHANGELOG.md, then  sh scripts/release.sh  (docs/RELEASING.md)
-# Runner setup: docs/RUNNER.md
+#   page           the GitLab release, from the files that Relay has uploaded
+#   release-files  the .deb, the Windows setup.exe and the signed .apk, built by the runner "mnemostxt-app"
+#   release        the same page after release-files, with the CHANGELOG section and permanent links:
+#                  …/-/releases/permalink/latest/downloads/mnemostxt.apk
+#
+# Relay and scripts/release.sh read the image: of release-files, so it stays right also when nobody starts the job.
+# Runner setup: docs/RUNNER.md · releasing: docs/RELEASING.md
 
-stages: [check, audit, build, release]
+stages: [build, release]
 
 workflow:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_TAG
-    - if: $CI_COMMIT_BRANCH
-
-variables:
-  GOFLAGS: -mod=vendor
-  PKG_URL: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/mnemostxt/${CI_COMMIT_TAG}
-
-# a newer push cancels the checks still running for an older one
-default:
-  interruptible: true
-
-.tag-only: &tag-only
-  interruptible: false
-  rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
 
-# checks of code skip tags and the release commit (version numbers and the
-# changelog only); the jobs then run only when their part of the code changed
-.not-release:
-  rules:
-    - if: $CI_COMMIT_TAG
-      when: never
-    - if: '$CI_COMMIT_MESSAGE =~ /^release: mnemostxt /'
-      when: never
+variables:
+  PKG_URL: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/mnemostxt/${CI_COMMIT_TAG}
 
-# ── check ──────────────────────────────────────────────────────────────────
-frontend:
-  stage: check
-  image: node:22-alpine
-  needs: []
-  rules:
-    - !reference [.not-release, rules]
-    - changes: [frontend/**/*, app/**/*, .gitlab-ci.yml]   # app needs its build
-  cache:
-    key: { files: [frontend/package-lock.json] }
-    paths: [frontend/.npm]
-  script:
-    - cd frontend
-    - npm ci --cache .npm --no-audit --no-fund
-    - npm test
-    - npm run build
-  artifacts:
-    expire_in: 1 day
-    paths: [frontend/dist]
-
-server:
-  stage: check
-  image: golang:1.27-alpine
-  needs: []
-  rules:
-    - !reference [.not-release, rules]
-    - changes: [server/**/*, .gitlab-ci.yml]
-  script:
-    - cd server
-    - unformatted=$(gofmt -l cmd internal web)
-    - '[ -z "$unformatted" ] || { echo "gofmt needed: $unformatted"; exit 1; }'
-    - go vet ./...
-    - go test ./...
-
-app:
-  stage: check
-  image: rust:1-bookworm
-  needs: [frontend]
-  rules:
-    - !reference [.not-release, rules]
-    - changes: [app/**/*, frontend/**/*, .gitlab-ci.yml]
-  variables:
-    CARGO_HOME: $CI_PROJECT_DIR/.cargo
-  cache:
-    key: { files: [app/Cargo.lock] }
-    paths: [.cargo/registry, app/target]
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev >/dev/null
-    - rustup component add rustfmt
-  script:
-    - cd app
-    - cargo fmt --check
-    - cargo test --locked
-
-versions:
-  stage: check
-  image: alpine:3.20
-  needs: []
-  script:
-    - sh scripts/check-version.sh "${CI_COMMIT_TAG:-}"
-
-public:
-  stage: check
-  image: alpine:3.20
-  needs: []
-  rules:
-    - if: $CI_COMMIT_TAG
-      when: never
-    - when: on_success
-  before_script:
-    - apk add --no-cache git
-  script:
-    - sh scripts/check-public.sh
-
-web-image:
-  stage: check
-  image: docker:27
-  services: [docker:27-dind]
-  needs: []
-  rules:
-    - !reference [.not-release, rules]
-    - changes: [Dockerfile, .dockerignore, server/**/*, frontend/**/*, .gitlab-ci.yml]
-  variables:
-    DOCKER_TLS_CERTDIR: /certs
-  script:
-    - docker build -t mnemostxt:ci .
-
-# ── audit ──────────────────────────────────────────────────────────────────
-.audit: &audit
-  stage: audit
+# The usual way: Relay has built, signed and uploaded the files before it pushed the tag, with a token that can do nothing
+# else. This job only makes the page with links to them. Without the files it ends here and nothing is published.
+page:
+  stage: build
+  image: registry.gitlab.com/gitlab-org/cli:latest
   needs: []
   allow_failure: true
-  rules:
-    - !reference [.not-release, rules]
-    - if: $CI_COMMIT_BRANCH
-
-npm-audit:
-  <<: *audit
-  image: node:22-alpine
   script:
-    - cd frontend
-    - npm audit --omit=dev --audit-level=high
-
-govulncheck:
-  <<: *audit
-  image: golang:1.27-alpine
-  rules:
-    - !reference [.not-release, rules]
-    - if: $CI_COMMIT_BRANCH
-      changes: [server/**/*, .gitlab-ci.yml]
-  script:
-    - GOFLAGS= GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@latest
-    - cd server
-    - $(go env GOPATH)/bin/govulncheck ./...
-
-cargo-audit:
-  <<: *audit
-  image: rust:1-bookworm
-  rules:
-    - !reference [.not-release, rules]
-    - if: $CI_COMMIT_BRANCH
-      changes: [app/Cargo.lock, .gitlab-ci.yml]
-  variables:
-    CARGO_HOME: $CI_PROJECT_DIR/.cargo
-  cache:
-    key: cargo-audit
-    paths: [.cargo/bin]
-  script:
-    - export PATH="$CARGO_HOME/bin:$PATH"   # the cached cargo-audit lives here
-    - command -v cargo-audit >/dev/null || cargo install --locked cargo-audit
-    - cd app
-    - cargo audit
-
-gitleaks:
-  <<: *audit
-  image:
-    name: zricethezav/gitleaks:latest
-    entrypoint: [""]
-  script:
-    - gitleaks dir . --redact --no-banner --config .gitleaks.toml
+    - 'wget -q -O /dev/null --header "JOB-TOKEN: $CI_JOB_TOKEN" "$PKG_URL/SHA256SUMS" || { echo "Relay has uploaded no files for $CI_COMMIT_TAG: use release-files"; exit 1; }'
+    - |
+      awk -v v="${CI_COMMIT_TAG#v}" '$0 ~ "^## \\["v"\\]" {on=1; next} /^## / {on=0} on' CHANGELOG.md | sed '/^\[.*\]: http/d' > release-notes.md
+      [ -s release-notes.md ] || { echo "CHANGELOG.md has no section for $CI_COMMIT_TAG"; exit 1; }
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: mnemostxt $CI_COMMIT_TAG
+    description: release-notes.md
+    assets:
+      links:
+        - name: Android (mnemostxt.apk)
+          url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}.apk
+          direct_asset_path: /mnemostxt.apk
+          link_type: package
+        - name: Windows installer (mnemostxt-setup.exe)
+          url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-setup.exe
+          direct_asset_path: /mnemostxt-setup.exe
+          link_type: package
+        - name: Linux (mnemostxt.deb)
+          url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-amd64.deb
+          direct_asset_path: /mnemostxt.deb
+          link_type: package
+        - name: SHA256SUMS
+          url: ${PKG_URL}/SHA256SUMS
+          link_type: other
 
 # ── build (own runner) ─────────────────────────────────────────────────────
 # Runs on your runner's Docker executor *inside* the builder image, which you
@@ -196,11 +63,13 @@ gitleaks:
 # nothing else on the host is touched.
 release-files:
   stage: build
-  <<: *tag-only
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+      when: manual                    # Relay releases; start it by hand only when Relay cannot
   tags: [mnemostxt-app]             # your Docker runner (docs/RUNNER.md)
   image: mnemostxt-builder:5        # = BUILDER_TAG in scripts/build-release.sh and gtlbrunner apps/mnemostxt/compose.yml
   timeout: 2h                       # the first build after a cache reset is the slowest
-  needs: [versions]                 # the code's checks ran on main (release.sh waits for them)
+  needs: []
   variables:
     BUILD_CACHE: /build-cache
     KEY_DIR: /keys
@@ -216,7 +85,6 @@ release-files:
 # ── release ────────────────────────────────────────────────────────────────
 release:
   stage: release
-  <<: *tag-only
   image: registry.gitlab.com/gitlab-org/release-cli:latest
   needs: [release-files]
   script:

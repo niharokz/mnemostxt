@@ -14,6 +14,7 @@ const TTL = 5 * 60 * 1000;
 
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 
+// The list of all files in the notes folder, kept for the next start.
 export class FileIndex {
   constructor(backend, settings) {
     this.backend = backend;

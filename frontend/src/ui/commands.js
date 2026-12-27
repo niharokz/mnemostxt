@@ -18,6 +18,7 @@ import { isMarkdown } from '../core/languages.js';
 import { compareFiles, compareWith, compareWithClipboard, compareWithSaved, compareFolders } from './lazy.js';
 import { quickFind, commandPalette } from './finder.js';
 
+// Every command of the app: name, keys and what it does. Menus and palette use this list.
 export function buildCommands(app, ui) {
   const v = () => app.view;
   const ed = (fn) => () => { if (app.active?.kind === 'text') { fn(v()); } };

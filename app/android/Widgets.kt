@@ -250,6 +250,7 @@ abstract class MnemostxtWidget : AppWidgetProvider() {
     if (kind != "capture" && kind != "search") m.notifyAppWidgetViewDataChanged(id, R.id.mnemostxt_w_list)
   }
 
+  /** Draws the widget with a list: recent files, or the lines of a pinned note. */
   private fun listViews(ctx: Context, id: Int, p: Palette): RemoteViews {
     val v = RemoteViews(ctx.packageName, R.layout.mnemostxt_widget_list)
     val notes = Inbox.notesDir(ctx)
