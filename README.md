@@ -160,7 +160,7 @@ app/        the Tauri 2 app: Linux, Windows and Android (Rust commands for files
 server/     the web server (Go, one static binary) with the UI built in
 scripts/    release (release.sh + release.conf), web deploy (deploy.sh), version checks, release builds, keystore, icons
 docker/     the release builder image (deb + exe + apk on one Linux machine)
-assets/     logo sources
+assets/     logo sources (scripts/make-icons.sh makes every icon from them)
 docs/       key bindings, releasing, GitLab, the runner
 ```
 

@@ -84,18 +84,18 @@ export function icon(name, cls = 'i') {
   return svg;
 }
 
-// The mnemostxt mark (brackets, two lines and the dot), for the menu bar and dialogs.
+// The mnemostxt mark (an open sheet, a line of text and a pencil), for the menu bar and dialogs.
 // The logo, light (default) or dark: Preferences → This device → Logo. It is
-// not tied to the theme. A light or dark tile with the mark, like the app icon.
+// not tied to the theme. Same drawing as assets/logo/mnemostxt.svg and mnemostxt-dark.svg.
 const LOGO = {
-  light: { bg: '#fafbfb', ring: '#2d5e5a', left: '#1a6a6b', right: '#188a7c', bars: '#5864d4', dot: '#f2742e' },
-  dark: { bg: '#0a0d11', ring: '#2d5e5a', left: '#1a6a6b', right: '#9de8d9', bars: '#a0acf8', dot: '#f2742e' },
+  light: { bg: '#F4FAF8', edge: '#d5dbe0', sheet: '#12615A', pencil: '#F2742B' },
+  dark: { bg: '#0B2F2B', edge: '#1d4640', sheet: '#8CEBDC', pencil: '#FF9A52' },
 };
 let logoMode = 'light';
 export function logoSvg(mode = logoMode, size = 64) {
   const c = LOGO[mode] || LOGO.light;
-  // the mark sits in a rounded tile; the border keeps a light tile visible on light panels
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14" fill="${c.bg}" stroke="${mode === 'light' ? '#d5dbe0' : '#1c242b'}" stroke-width="1.5"/><g transform="translate(9.6 9.6) scale(0.7)"><path d="M13.47 4.8H24.45L19.77 12.63H13.65V51.33H19.77L24.45 59.25H13.47L6 51.51V12.54Z" fill="${c.left}"/><path d="M39.57 4.8H50.37L58.11 12.54V51.51L50.37 59.25H39.57L44.25 51.33H50.37V12.63H44.25Z" fill="${c.right}"/><rect x="18.42" y="24.33" width="18.63" height="5.58" rx="2.79" fill="${c.bars}"/><rect x="18.42" y="35.49" width="15.75" height="5.58" rx="2.79" fill="${c.bars}"/><circle cx="42.81" cy="27.12" r="2.79" fill="${c.dot}"/></g></svg>`;
+  // the border keeps a light tile visible on light panels
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${size}" height="${size}" aria-hidden="true"><rect x="6" y="6" width="500" height="500" rx="114" fill="${c.bg}" stroke="${c.edge}" stroke-width="12"/><g fill="none" stroke="${c.sheet}" stroke-linecap="round" stroke-linejoin="round"><path d="M250 112H172a60 60 0 0 0-60 60V340a60 60 0 0 0 60 60H340a60 60 0 0 0 60-60V262" stroke-width="44"/><path d="M190 326H318" stroke-width="36"/></g><g transform="translate(212 272) rotate(45)" fill="${c.pencil}"><path d="M-29-225a29 29 0 0 1 58 0V-86H-29Z"/><path d="M-29-68H29L8-4a8.5 8.5 0 0 1-16 0Z"/></g></svg>`;
 }
 export function logo(size = 20) {
   const wrap = document.createElement('span');

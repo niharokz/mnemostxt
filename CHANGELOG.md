@@ -9,6 +9,15 @@ turns that section into the new version, and the release page on GitLab shows it
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-28
+
+MnemoTXT has a new logo everywhere: an open sheet with a pencil and a line of text.
+
+### Changed
+
+- New logo in the web app, on the sign-in page, on the desktop (window, tray, menu) and on the phone (launcher icon, quick settings tile), light and dark.
+- The logo setting stays: light is the default, dark is in Preferences. An installed web app can take a day or more to show the new icon.
+
 ## [0.1.3] - 2026-12-27
 
 Nothing new to see: MnemoTXT's settings files now have the same shape as those of the other apps.
@@ -478,7 +487,8 @@ First release. mnemostxt replaces mnemos.
 - Collapsible menu bar (Alt opens it), nss dark and light themes.
 - Web: sign-in with rate limiting and bans, home page with download links.
 
-[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.3...main
+[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.4...main
+[0.1.4]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.3...v0.1.4
 [0.1.3]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.2...v0.1.3
 [0.1.2]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.1...v0.1.2
 [0.1.1]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.0...v0.1.1

@@ -1,17 +1,34 @@
 #!/bin/sh
 # Regenerates every icon from assets/logo/*.svg (needs rsvg-convert and npm ci in frontend/).
+# Light is the default logo, dark the other choice in Preferences.
 set -eu
 cd "$(dirname "$0")/.."
 L=assets/logo
-rsvg-convert -w 1024 -h 1024 $L/mnemostxt.svg -o $L/mnemostxt-1024.png
-rsvg-convert -w 512 -h 512 $L/mnemostxt.svg -o $L/mnemostxt-512.png
-rsvg-convert -w 192 -h 192 $L/mnemostxt.svg -o $L/mnemostxt-192.png
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+png() { rsvg-convert -w "$2" -h "$2" "$1" -o "$3"; }
+
+for s in 192 512 1024; do png $L/mnemostxt.svg $s $L/mnemostxt-$s.png; done
+png $L/mark.svg 256 $L/mark-256.png
+
+# Web page, and the pictures the desktop app uses for its window and tray
 cp $L/mnemostxt.svg frontend/public/icon.svg; cp $L/mnemostxt.svg server/web/icon.svg
 cp $L/mnemostxt-192.png frontend/public/icon-192.png; cp $L/mnemostxt-512.png frontend/public/icon-512.png
-(cd app && ../frontend/node_modules/.bin/tauri icon ../$L/mnemostxt-1024.png -o icons && rm -rf icons/ios)
-# Android adaptive icon: our own foreground on the dark tile colour
-sed -i 's/#FFFFFF/#0A0D11/I' app/icons/android/values/ic_launcher_background.xml
-for d in mdpi:108 hdpi:162 xhdpi:216 xxhdpi:324 xxxhdpi:432; do
-  rsvg-convert -w "${d#*:}" -h "${d#*:}" $L/android-foreground.svg -o "app/icons/android/mipmap-${d%%:*}/ic_launcher_foreground.png"
+png $L/mnemostxt.svg 256 frontend/public/logo-light.png
+png $L/mnemostxt-dark.svg 256 frontend/public/logo-dark.png
+
+# Desktop: only the files at the top, the Android ones are our own
+(cd app && ../frontend/node_modules/.bin/tauri icon ../$L/mnemostxt-1024.png -o "$T")
+find "$T" -maxdepth 1 -type f -exec cp {} app/icons/ \;
+for s in 32 64 128 256; do png $L/mnemostxt-dark.svg $s app/icons/dark/${s}x$s.png; done
+
+# Android: the foregrounds of both adaptive icons (their colours are in
+# values/ic_launcher_background.xml), and the dark icon square and round
+sed 's/rx="120"/rx="256"/' $L/mnemostxt-dark.svg > "$T/round.svg"
+for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+  D=app/icons/android/mipmap-${d%%:*}; big=${d##*:}; small=${d#*:}; small=${small%:*}
+  png $L/android-foreground.svg "$big" "$D/ic_launcher_foreground.png"
+  png $L/android-foreground-light.svg "$big" "$D/ic_launcher_foreground_white.png"
+  png $L/mnemostxt-dark.svg "$small" "$D/ic_launcher.png"
+  png "$T/round.svg" "$small" "$D/ic_launcher_round.png"
 done
 echo "✓ icons regenerated"
