@@ -9,6 +9,22 @@ turns that section into the new version, and the release page on GitLab shows it
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-28
+
+Text files from Telegram and other Android apps now open in MnemoTXT: choose it under "Open with".
+
+### Fixed
+
+- **Android**: MnemoTXT was missing when another app asked what to open a text file with. It now takes text files of any kind (`.txt`, `.md`, `.csv`, `.json`, `.yml`, scripts, logs) from Telegram, Files, mail and others.
+
+### Added
+
+- **Android**: such a file opens as a read-only copy. *Keep in inbox* (or Save, or *Copy* in the status bar) puts it into the inbox to edit, and never overwrites a note. Copies that are not kept go away after a week.
+
+### Changed
+
+- README: the picture shows the new logo.
+
 ## [0.1.4] - 2026-12-28
 
 MnemoTXT has a new logo everywhere: an open sheet with a pencil and a line of text.
@@ -487,7 +503,8 @@ First release. mnemostxt replaces mnemos.
 - Collapsible menu bar (Alt opens it), nss dark and light themes.
 - Web: sign-in with rate limiting and bans, home page with download links.
 
-[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.4...main
+[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.5...main
+[0.1.5]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.4...v0.1.5
 [0.1.4]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.3...v0.1.4
 [0.1.3]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.2...v0.1.3
 [0.1.2]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.1...v0.1.2

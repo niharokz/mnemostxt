@@ -32,14 +32,14 @@ export class StatusBar {
       else if (d.conflict === 'changed') left.push(this.item('⚠ Changed on disk', { cls: 'warn', onclick: () => app.resolveConflict(d) }));
       else if (d.conflict === 'deleted') left.push(this.item('⚠ Deleted on disk', { cls: 'warn' }));
       else if (app.dirty(d)) left.push(this.item(d.path ? 'Unsaved' : 'Not saved yet', { cls: 'muted' }));
-      else if (d.path) left.push(this.item('Saved', { cls: 'ok' }));
+      else if (d.path && !app.isCopy(d.path)) left.push(this.item('Saved', { cls: 'ok' }));
       if (d.crypto) left.push(this.item(app.mobile ? '🔒' : '🔒 Encrypted', { cls: 'ok', title: 'This note is encrypted on disk', onclick: (e) => this.popup(e, [
         { label: 'Change passphrase…', run: () => app.encryptDoc(d) },
         { label: 'Remove encryption…', run: () => app.removeEncryption(d) },
         '-',
         { label: 'Lock encrypted notes', run: () => app.lockAll() },
       ]) }));
-      if (d.readOnly) left.push(this.item('Read-only', { cls: 'muted', onclick: () => this.ui.toggleReadOnly() }));
+      if (d.readOnly) left.push(this.item(app.isCopy(d.path) ? 'Copy: keep in inbox' : 'Read-only', { cls: 'muted', onclick: () => this.ui.toggleReadOnly() }));
       if (d.conflictCopies?.length) left.push(this.item(app.mobile ? `⚠ ${d.conflictCopies.length}` : `⚠ ${d.conflictCopies.length} sync conflict${d.conflictCopies.length > 1 ? 's' : ''}`, { cls: 'warn', title: 'Syncthing kept another version of this file', onclick: (e) => this.conflictMenu(e, d) }));
     }
     if (d?.kind === 'text') {

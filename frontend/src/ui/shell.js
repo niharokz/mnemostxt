@@ -46,7 +46,7 @@ export class Shell {
     setPasteImageHandler((view, file) => { const p = app.panes.find((x) => x.view === view); if (p?.doc) app.insertImage(p.doc, file); });
     this.build();
     this.wire();
-    if (be.onOpenFiles) be.onOpenFiles((paths) => this.openPaths(paths));
+    if (be.onOpenFiles) be.onOpenFiles((paths) => app.restored.then(() => this.openPaths(paths)));
     if (be.onDropPaths) be.onDropPaths((paths) => this.openPaths(paths));
   }
 
@@ -472,6 +472,7 @@ export class Shell {
       if (p === 'mnemostxt:new') { this.app.newDoc(); continue; } // the widget's + button
       if (p === 'mnemostxt:daily') { await this.app.dailyNote(); continue; } // the icon's shortcuts
       if (p === 'mnemostxt:find') { this.run('search.quick'); continue; }
+      if (this.app.isCopy(p)) { await this.app.openCopy(p); continue; } // "Open with" in another app
       const st = await this.app.backend.stat(p).catch(() => null);
       if (st?.dir) { this.app.addRoot(p); this.toggleSidebar(true); } else if (st) await this.app.open(p);
       else toast(`Not found: ${p}`, { error: true });
@@ -621,6 +622,7 @@ export class Shell {
   toggleReadOnly() {
     const d = this.app.active;
     if (d?.kind !== 'text') return;
+    if (this.app.isCopy(d.path)) { this.app.keepCopy(d); return; } // only a kept copy can be edited
     d.readOnly = !d.readOnly;
     this.app.reconfigureActive();
     this.status.render();

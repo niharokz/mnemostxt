@@ -85,6 +85,7 @@ async function start() {
   const shell = new Shell(app);
   shell.tree.renderAll(); // the sidebar fills in while the last note opens
   await app.restore();
+  app.markRestored();
   // a note saved by quick capture shows up in the sidebar
   backend.onCaptureSaved?.(({ path } = {}) => { app.refreshInbox(); app.inboxChanged(); if (path) toast(`Captured: ${path.split('/').pop()}`); });
   if (backend.startupFiles?.length) await shell.openPaths(backend.startupFiles);

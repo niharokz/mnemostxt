@@ -29,6 +29,8 @@ export function androidBridge() {
     pickFolder: () => later((id) => n.pickFolder(id)).then((v) => v || null),
     // files a home-screen widget asked to open ("mnemostxt:new" = a new tab)
     takeOpenRequests: () => { try { return JSON.parse(n.takeOpenRequests() || '[]'); } catch { return []; } },
+    // the folder with the copies of files opened from other apps
+    openedDir: () => n.openedDir?.() || null,
     onOpenRequest: (fn) => { window.__mnemostxtOpenPending = fn; },
     refreshWidgets: () => n.refreshWidgets?.(),
     // "black" | "white": which launcher icon is shown (app/android/MainActivity.kt)

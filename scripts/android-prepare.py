@@ -118,6 +118,33 @@ def share_target():
     print("android-prepare: share target added")
 
 
+OPEN_MARK = "mnemostxt-open-v1"
+# text of any kind; octet-stream is what many apps say for .md, .yml or .log
+OPEN_TYPES = ("text/*", "application/json", "application/xml", "application/yaml", "application/x-yaml", "application/toml",
+              "application/javascript", "application/x-javascript", "application/x-sh", "application/sql", "application/x-subrip", "application/octet-stream")
+
+
+def open_with():
+    """"Open with MnemoTXT" for text files in other apps (MainActivity.openWith, Incoming.kt)."""
+    p = GEN / "app" / "src" / "main" / "AndroidManifest.xml"
+    s = p.read_text()
+    if OPEN_MARK in s:
+        return
+    types = "".join(f'\n                <data android:mimeType="{t}" />' for t in OPEN_TYPES)
+    block = f"""
+            <!-- {OPEN_MARK}: "Open with" in other apps (app/android/Incoming.kt) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />{types}
+            </intent-filter>"""
+    s, n = re.subn(r'(<activity\b[^>]*android:name="\.MainActivity"[^>]*>)', lambda m: m.group(1) + block, s, count=1, flags=re.S)
+    if not n:
+        die(f"no MainActivity in {p}")
+    p.write_text(s)
+    print("android-prepare: open with added")
+
+
 BACKUP_MARK = "mnemostxt-nobackup-v1"
 
 
@@ -470,6 +497,7 @@ if __name__ == "__main__":
     init()
     manifest()
     share_target()
+    open_with()
     widgets()
     no_backup()
     app_name()

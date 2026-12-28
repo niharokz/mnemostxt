@@ -156,7 +156,8 @@ export async function createTauriBackend() {
     }
     if (be.android?.pickFolder) be.pickFolder = () => be.android.pickFolder();
     if (be.android?.takeOpenRequests) {
-      // a widget tap: opened at start, or handed over while the app runs
+      // a widget tap, or a file from another app: opened at start, or handed over while the app runs
+      be.openedDir = be.android.openedDir();
       be.startupFiles = be.android.takeOpenRequests();
       be.onOpenFiles = (fn) => {
         const drain = () => { const list = be.android.takeOpenRequests(); if (list.length) fn(list); };

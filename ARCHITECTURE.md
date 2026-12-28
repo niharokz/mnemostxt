@@ -193,6 +193,11 @@ bridge, icons, release signing. It is not committed.
 - **Share**: `ShareActivity` writes into `<notes>/<inbox>` (text as
   `<date>_<time>.md`, files under their names) using the folder the app last
   told it (`configure`), and closes. `Inbox.kt` holds that logic for everyone.
+- **Open with**: `MainActivity` takes `VIEW` for text files with a `content://`
+  link of another app. `Incoming.kt` copies the file to `cache/opened/<id>/`
+  (at most 50 MB, gone after a week) and the path waits in the queue below.
+  The page shows it read-only; *Keep in inbox*, Save or the status bar's *Copy*
+  puts it into the inbox (`app.keepCopy`).
 - **Launcher icon** (the `logo` setting, light or dark): `android-prepare.py`
   moves the launcher entry from `MainActivity` to two activity aliases,
   `IconWhite` (light, on by default) and `IconBlack` (dark);
@@ -202,8 +207,8 @@ bridge, icons, release signing. It is not committed.
 - **Privacy**: `android-prepare.py` turns Android backup off and adds data
   extraction rules (`res/xml/mnemostxt_backup_*.xml`); `androidSecure` sets
   `FLAG_SECURE`. Share takes only other apps' `content://` links;
-  `MainActivity` opens only `mnemostxt:new` and files inside the notes folder
-  from the widget queue (it is exported, so any app could send one).
+  `MainActivity` opens only `mnemostxt:new`, files inside the notes folder and
+  its own copies from "Open with" (it is exported, so any app could send one).
 - **Widgets** (`Widgets.kt`, `WidgetConfigActivity.kt`, `CaptureActivity.kt`,
   `res/`): six providers (Recent files 2×2/3×2/4×2, Pinned note 2×2/4×2, Quick
   capture 4×1) drawn with RemoteViews; the lists come from `WidgetListService`

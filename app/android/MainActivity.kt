@@ -11,6 +11,8 @@ package ar.nih.mnemostxt
 //    the permission screens, and the settings ShareActivity needs.
 //  - Opens the file a widget was tapped on (Widgets.kt): the request waits in a
 //    queue until the page takes it (MnemostxtAndroid.takeOpenRequests).
+//  - Opens a file that another app hands over ("Open with", Incoming.kt): its
+//    copy goes into the same queue.
 //  - Switches the launcher icon between light and dark (Preferences →
 //    This device → Logo): two activity aliases, one enabled (light by default).
 //  - Draws PDF pages with Android's own renderer for the viewer (pdfOpen,
@@ -44,6 +46,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -89,6 +92,7 @@ class MainActivity : TauriActivity() {
   // this intent: only the app's own actions (new, daily, find, capture — the
   // widgets and the icon's shortcuts) and files inside the notes folder are taken.
   private fun queueOpen(intent: Intent?) {
+    if (intent?.action == Intent.ACTION_VIEW) return openWith(intent)
     if (intent?.action != Widgets.ACTION_OPEN) return
     val path = intent.getStringExtra(Widgets.EXTRA_PATH) ?: return
     if (path == "mnemostxt:capture") { // the icon's Quick capture: the small capture window
@@ -97,8 +101,25 @@ class MainActivity : TauriActivity() {
       return
     }
     if (path !in ACTIONS && !insideNotes(path)) { intent.removeExtra(Widgets.EXTRA_PATH); return }
-    synchronized(openQueue) { openQueue.add(path) }
     intent.removeExtra(Widgets.EXTRA_PATH) // not again on rotation
+    handOver(path)
+  }
+
+  /** "Open with MnemoTXT" in another app. The file is copied first, off the UI thread. */
+  private fun openWith(intent: Intent) {
+    val uri = intent.data
+    setIntent(Intent(this, MainActivity::class.java)) // not again on rotation
+    // started again from Recents: the link of back then does not work any more
+    if (uri == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+    Thread {
+      try { handOver(Incoming.open(this, uri)) } catch (e: Exception) {
+        runOnUiThread { Toast.makeText(this, "Not opened: ${e.message}", Toast.LENGTH_LONG).show() }
+      }
+    }.start()
+  }
+
+  private fun handOver(path: String) {
+    synchronized(openQueue) { openQueue.add(path) }
     runOnUiThread { webView?.evaluateJavascript("window.__mnemostxtOpenPending && window.__mnemostxtOpenPending()", null) }
   }
 
@@ -282,6 +303,10 @@ class MainActivity : TauriActivity() {
       openQueue.clear()
       out
     }
+
+    /** Where the copies of "Open with" are. */
+    @JavascriptInterface
+    fun openedDir(): String = Incoming.dir(this@MainActivity).absolutePath
 
     @JavascriptInterface
     fun refreshWidgets() = Widgets.updateAll(this@MainActivity)

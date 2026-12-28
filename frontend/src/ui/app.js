@@ -51,6 +51,7 @@ export class App {
     this.saveSession = debounce(() => this.writeSession(), 600);
     this.autosaveTimers = new Map();
     this.backupTimers = new Map();
+    this.restored = new Promise((done) => { this.markRestored = done; }); // the last session's tabs are back
 
     this.index = new FileIndex(backend, settings); // every file of the notes folder, built when first needed
     this.on('tree-changed', (dir) => { this.index.invalidate(); if (dir != null && dir === this.store.inboxDir) this.refreshInbox().then(() => this.emit('inbox')); });
@@ -366,12 +367,38 @@ export class App {
     const { text, encoding, eol } = decode(r.bytes, opts.encoding || null);
     const tooBig = r.size > this.settings.get('readOnlyAboveMB') * 1048576;
     const big = r.size > this.settings.get('plainAboveMB') * 1048576;
-    const readOnly = tooBig || (this.backend.readOnly ?? false);
+    const readOnly = tooBig || (this.backend.readOnly ?? false) || this.isCopy(path);
     const d = this.makeTextDoc({ path, text, encoding, eol: eol || this.settings.get('newFileEol'), mtime: r.mtime, lang: big ? null : opts.lang || null, readOnly, big });
     if (tooBig) toast('Large file: opened read-only, without highlighting');
     else if (big) toast('Large file: opened without highlighting, folding or word wrap');
     if (this.mobile && /\.(csv|tsv)$/i.test(path) && !big) d.view = true; // tables open as a table on phones
     return d;
+  }
+
+  // ── files from other apps (Android, "Open with") ─────────
+  // They come as a copy in the app's cache: read-only, until it is kept in the inbox.
+  isCopy(path) { return !!path && !!this.backend.openedDir && isInside(path, this.backend.openedDir); }
+
+  async openCopy(path) {
+    const d = await this.open(path, { reload: true });
+    if (d) toast(`${basename(path)} is a read-only copy`, { ms: 6000, action: { label: 'Keep in inbox', run: () => this.keepCopy(d) } });
+  }
+
+  async keepCopy(d) {
+    if (!d || !this.docs.includes(d) || !this.isCopy(d.path)) return false;
+    try {
+      const { bytes } = await this.backend.read(d.path);
+      const dir = this.store.inboxDir;
+      await this.backend.mkdirAll(dir);
+      const path = join(dir, freeName(basename(d.path), new Set((await this.store.inboxNames()).map((n) => n.toLowerCase()))));
+      await this.backend.createFile(path);
+      await this.backend.write(path, bytes, null);
+      this.inboxChanged();
+      const kept = await this.open(path);
+      if (kept) await this.closeDoc(d, { force: true });
+      toast(`Kept in ${this.backend.notesName}/${this.settings.get('inbox')}`);
+      return true;
+    } catch (e) { toast(`Not kept: ${e.message}`, { error: true }); return false; }
   }
 
   async openAsText(doc) {
@@ -627,6 +654,7 @@ export class App {
   }
 
   async save(d = this.active, { auto = false, overwrite = false } = {}) {
+    if (d?.kind === 'text' && this.isCopy(d.path)) return auto ? false : this.keepCopy(d);
     if (!d || d.kind !== 'text' || d.readOnly) return false;
     if (!d.path) {
       if (this.isFresh(d) && !auto) { await this.startFresh(d); if (d.path) return this.save(d, { auto, overwrite }); } // Ctrl+S on a new tab saves it to the inbox
@@ -679,6 +707,7 @@ export class App {
 
   async saveAs(d = this.active) {
     if (!d || d.kind !== 'text') return false;
+    const copy = this.isCopy(d.path); // from another app: read-only until it has a place of its own
     const fresh = this.isFresh(d) ? d.path : null; // a new tab's inbox note moves to the new name
     const name = d.path ? basename(d.path) : (d.untitled || 'untitled') + '.md';
     let target;
@@ -686,7 +715,7 @@ export class App {
       const base = d.path ? dirname(d.path) : this.store.inboxDir ?? this.backend.notesRoot ?? this.backend.home;
       target = await this.backend.pickSavePath(join(base, name));
     } else {
-      const rel = await prompt('Save as', { label: `Path inside ${this.backend.notesName}`, value: d.path ? relative(d.path, this.backend.notesRoot) : join(this.settings.get('inbox'), name), ok: 'Save', selectStem: true });
+      const rel = await prompt('Save as', { label: `Path inside ${this.backend.notesName}`, value: d.path && !copy ? relative(d.path, this.backend.notesRoot) : join(this.settings.get('inbox'), name), ok: 'Save', selectStem: true });
       if (!rel) return false;
       const clean = rel.trim().replace(/^\/+/, '');
       if (!clean.split('/').every(validName)) { toast('That is not a valid file name', { error: true }); return false; }
@@ -703,8 +732,10 @@ export class App {
     d.path = target;
     d.untitled = null;
     d.mtime = null;
+    if (copy) d.readOnly = false;
     const ok = await this.save(d, { overwrite: true });
-    if (!ok) { d.path = oldPath; d.untitled = oldUntitled; return false; }
+    if (!ok) { d.path = oldPath; d.untitled = oldUntitled; d.readOnly ||= copy; return false; }
+    if (copy) this.reconfigureActive();
     if (fresh && fresh !== target) await this.dropFile(fresh);
     if (!oldPath || fresh) this.loadLanguage(d, null);
     this.emit('docs');
