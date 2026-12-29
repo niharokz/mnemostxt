@@ -61,6 +61,9 @@ func TestFlow(t *testing.T) {
 	if code, body, _ := do(t, c, "GET", ts.URL+"/", "", false); code != 200 || !strings.Contains(body, "MnemoTXT test") {
 		t.Fatalf("landing: %d", code)
 	}
+	if _, body, _ := do(t, c, "GET", ts.URL+"/", "", false); !strings.Contains(body, "portable .zip") {
+		t.Fatal("landing: no portable download")
+	}
 	if code, _, _ := do(t, c, "POST", ts.URL+"/api/login", `{"user":"me","password":"pw"}`, false); code != 403 {
 		t.Fatalf("login without header must be refused: %d", code)
 	}

@@ -1,4 +1,16 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 07-11-2026
+#       SOURCE [make-icons.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # Regenerates every icon from assets/logo/*.svg (needs rsvg-convert and npm ci in frontend/).
 # Light is the default logo, dark the other choice in Preferences.
 set -eu

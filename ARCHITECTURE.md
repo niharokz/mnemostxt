@@ -152,6 +152,7 @@ Tauri 2. `src/lib.rs` registers async commands (they run off the UI thread):
 | `search.rs` | find in files (skips the app folder, hidden names, binary files, files over 4 MB, symlinked folders) |
 | `session.rs` | `bootstrap.json` (notes folder, app folder, device name); 0.0.1's session and backups |
 | `folders.rs` | desktop: moves `ar.nih.mnemostxt` folders to `mnemostxt` once (0.1.0); `--diff left right` |
+| `portable.rs` | Windows: `portable.txt` next to the exe turns portable mode on (below) |
 | `logo.rs` | desktop: the light or dark logo on the window and tray; on Linux the menu icon (a copy in `~/.local/share/icons/hicolor`) |
 | `capture.rs` | desktop: quick capture's global hotkey (`tauri-plugin-global-shortcut`) and its window (`index.html?capture=1`) |
 | `tray.rs` | the optional tray icon (desktop) |
@@ -170,6 +171,16 @@ the identifier to `mnemostxt`, so Tauri and the web view keep their files in
 `ar.nih.mnemostxt`, its package name: changing it would make a new app. Before
 the window opens, `folders.rs` renames the old folders once (copies when a
 rename is not possible; never overwrites).
+
+Portable mode (Windows): `run()` first asks `portable.rs` for `portable.txt`
+next to the exe. With it, Tauri's `appDirectoriesOverride` points every app
+folder (config, data, WebView2) at `data\` next to the exe, `move_old` is
+skipped, the identifier becomes `mnemostxt-portable-<hash of the folder>` (the
+single-instance lock is named after it), the default device name gets
+`-portable`, and `set_autostart` refuses: its registry entry belongs to the
+installed app. If `data\` is not writable or WebView2 is missing, a message box
+says so and the app ends. Without the file nothing changes. The release zip
+holds the exe of the installer build (`scripts/portable-zip.py`).
 
 Desktop extras: single instance (a second launch passes its files to the open
 window, also from the tray; `--diff a b` opens Compare), window size/position remembered, an optional tray

@@ -10,7 +10,7 @@ UI (once). GitLab mirrors the repository to GitHub and Codeberg.
 | CI: nothing on a push or merge request; on `vX.Y.Z` a release build that waits for ▶ | `.gitlab-ci.yml` |
 | Changelog in Keep a Changelog format, `[Unreleased]` first | `CHANGELOG.md` |
 | Release notes on the release page = that version's changelog section | `scripts/upload-release.sh` |
-| Permanent download links (`/-/releases/permalink/latest/downloads/mnemostxt.apk`, `.deb`, `-setup.exe`) | `release:` in `.gitlab-ci.yml` |
+| Permanent download links (`/-/releases/permalink/latest/downloads/mnemostxt.apk`, `.deb`, `-setup.exe`, `-portable.zip`) | `release:` in `.gitlab-ci.yml` |
 | Issue templates (Bug, Feature, Release checklist) and a merge request template | `.gitlab/` |
 | Release badge | top of `README.md` |
 | One-command release | `scripts/release.sh` ([RELEASING.md](RELEASING.md)) |

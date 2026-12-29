@@ -6,7 +6,7 @@
 # ▶ on release-files starts them.
 #
 #   page           the GitLab release, from the files that Relay has uploaded
-#   release-files  the .deb, the Windows setup.exe and the signed .apk, built by the runner "mnemostxt-app"
+#   release-files  the .deb, the Windows setup.exe and portable.zip and the signed .apk, built by the runner "mnemostxt-app"
 #   release        the same page after release-files, with the CHANGELOG section and permanent links:
 #                  …/-/releases/permalink/latest/downloads/mnemostxt.apk
 #
@@ -47,6 +47,10 @@ page:
         - name: Windows installer (mnemostxt-setup.exe)
           url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-setup.exe
           direct_asset_path: /mnemostxt-setup.exe
+          link_type: package
+        - name: Windows portable (mnemostxt-portable.zip)
+          url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-portable.zip
+          direct_asset_path: /mnemostxt-portable.zip
           link_type: package
         - name: Linux (mnemostxt.deb)
           url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-amd64.deb
@@ -102,6 +106,10 @@ release:
         - name: Windows installer (mnemostxt-setup.exe)
           url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-setup.exe
           direct_asset_path: /mnemostxt-setup.exe
+          link_type: package
+        - name: Windows portable (mnemostxt-portable.zip)
+          url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-portable.zip
+          direct_asset_path: /mnemostxt-portable.zip
           link_type: package
         - name: Linux (mnemostxt.deb)
           url: ${PKG_URL}/mnemostxt-${CI_COMMIT_TAG}-amd64.deb

@@ -7,6 +7,7 @@
 - [ ] Android: new .apk installed, notes folder and lock still work
 - [ ] Linux: new .deb installed (`sudo apt install ./mnemostxt.deb`)
 - [ ] Windows: new setup.exe installed
+- [ ] Windows: portable zip unzipped and started
 - [ ] Web: About page shows the new version
 - [ ] Milestone closed (if there was one)
 

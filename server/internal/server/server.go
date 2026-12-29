@@ -240,6 +240,6 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	_ = landingTmpl.Execute(w, map[string]any{
 		"Version": s.version, "Signed": s.auth.Signed(r), "Demo": s.demo != nil,
-		"APK": s.cfg.DownloadAPK, "EXE": s.cfg.DownloadEXE, "DEB": s.cfg.DownloadDEB, "Source": s.cfg.Source,
+		"APK": s.cfg.DownloadAPK, "EXE": s.cfg.DownloadEXE, "Portable": s.cfg.DownloadZIP, "DEB": s.cfg.DownloadDEB, "Source": s.cfg.Source,
 	})
 }

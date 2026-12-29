@@ -1,4 +1,16 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 07-11-2026
+#       SOURCE [make-keystore.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # Creates the Android signing key once, outside the repo:
 #   $KEYS_HOME/.mnemostxt-keys/mnemostxt.jks   (mode 600, folder 700)
 #   $KEYS_HOME/.mnemostxt-keys/keystore.env    (passwords + alias)

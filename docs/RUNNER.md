@@ -12,7 +12,10 @@ lists what mnemostxt needs from it.
 | Release image | `mnemostxt-builder:5`, built from `docker/builder/` of this repo. The tag is the same in three places: `image:` of `release-files` in `.gitlab-ci.yml`, `BUILDER_TAG` in `scripts/build-release.sh`, and gtlbrunner's `apps/mnemostxt/compose.yml` |
 | Volumes | `mnemostxt-build-cache:/build-cache` (caches), `keys/mnemostxt:/keys:ro` (signing key) |
 | Key folder | `mnemostxt.jks` + `keystore.env` (`MNEMOSTXT_STORE_PASSWORD`, `MNEMOSTXT_KEY_PASSWORD`, `MNEMOSTXT_KEY_ALIAS`), made once by `scripts/make-keystore.sh`; never a new one (phones refuse the update) |
-| Build | `sh scripts/build-in-container.sh deb exe apk` → `dist/release/` (the three files + `SHA256SUMS`), logs in `dist/logs/` |
+| Build | `sh scripts/build-in-container.sh deb exe apk` → `dist/release/` (the three files, the portable zip and `SHA256SUMS`), logs in `dist/logs/` |
+
+Never give a branch job this tag: `/keys` is mounted in every job the runner takes.
+`scripts/test-portable.ps1` tries a portable zip on a Windows machine, by hand.
 
 ## Limits
 
@@ -58,5 +61,5 @@ On any Linux machine with Docker and the image already built:
 
 ```sh
 sh scripts/make-keystore.sh     # once: the Android signing key, outside the repo
-sh scripts/build-release.sh     # → dist/release/*.deb, *-setup.exe, *.apk (capped at 75 % of the RAM)
+sh scripts/build-release.sh     # → dist/release/*.deb, *-setup.exe, *-portable.zip, *.apk (capped at 75 % of the RAM)
 ```

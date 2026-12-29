@@ -1,4 +1,16 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 13-10-2026
+#       SOURCE [release.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # mnemostxt release, start to finish, on the release machine:
 #
 #   sh scripts/release.sh            next patch version (0.0.2 -> 0.0.3)
@@ -74,7 +86,7 @@ for a in "$@"; do
     --no-deploy) DEPLOY=0 ;;
     --no-wait) WAIT=0 ;;
     --continue) CONT=1 ;;
-    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help) sed -n '14,46p' "$0"; exit 0 ;;
     *) echo "unknown argument: $a (see --help)"; exit 2 ;;
   esac
 done
@@ -359,7 +371,7 @@ wait_pipeline "v$NEW" "$SHA" "release pipeline"
 step "Release on GitLab"
 rel=$(api "/releases/v$NEW") || fail "release v$NEW not found on GitLab"
 assets=$(printf '%s' "$rel" | json "len(j['assets']['links'])")
-[ "$assets" -ge 4 ] || fail "release v$NEW has $assets file links, expected 4"
+[ "$assets" -ge 5 ] || fail "release v$NEW has $assets file links, expected 5"
 ok "release v$NEW with $assets files: $WEB/-/releases/v$NEW"
 for f in $PERMALINKS; do
   url="$WEB/-/releases/permalink/latest/downloads/$f"
@@ -380,4 +392,4 @@ fi
 # ── 7. report ───────────────────────────────────────────────────────────────
 ok "mnemostxt $NEW released"
 report
-printf '\n  release   %s/-/releases/v%s\n  Android   %s/-/releases/permalink/latest/downloads/mnemostxt.apk\n  Windows   %s/-/releases/permalink/latest/downloads/mnemostxt-setup.exe\n  Linux     %s/-/releases/permalink/latest/downloads/mnemostxt.deb\n' "$WEB" "$NEW" "$WEB" "$WEB" "$WEB"
+printf '\n  release   %s/-/releases/v%s\n  Android   %s/-/releases/permalink/latest/downloads/mnemostxt.apk\n  Windows   %s/-/releases/permalink/latest/downloads/mnemostxt-setup.exe\n  Portable  %s/-/releases/permalink/latest/downloads/mnemostxt-portable.zip\n  Linux     %s/-/releases/permalink/latest/downloads/mnemostxt.deb\n' "$WEB" "$NEW" "$WEB" "$WEB" "$WEB" "$WEB"

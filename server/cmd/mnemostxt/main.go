@@ -21,6 +21,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the image has no time zones: without it, TZ is ignored and times are in UTC
 
 	"gitlab.com/niharokz/mnemostxt/server/internal/auth"
 	"gitlab.com/niharokz/mnemostxt/server/internal/config"

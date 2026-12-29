@@ -731,7 +731,7 @@ export class Shell {
     const be = this.app.backend;
     sheet({
       title: 'About',
-      body: h('div.about', {}, logo(56), h('h2', {}, APP_NAME), h('p', {}, `Version ${be.version} · ${be.kind === 'web' ? 'web' : be.platform}`),
+      body: h('div.about', {}, logo(56), h('h2', {}, APP_NAME), h('p', {}, `Version ${be.version} · ${be.kind === 'web' ? 'web' : be.platform}${be.portable ? ' · portable' : ''}`),
         h('p.muted', {}, 'A plain notepad for your notes folder — desktop, Android and web.'),
         h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); this.openExternal('https://gitlab.com/niharokz/mnemostxt'); } }, 'gitlab.com/niharokz/mnemostxt'))),
       actions: [{ label: 'OK', primary: true }],

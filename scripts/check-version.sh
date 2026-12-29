@@ -1,4 +1,16 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 13-10-2026
+#       SOURCE [check-version.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # Checks that every place holding the version agrees with VERSION, and that
 # CHANGELOG.md has a section for it. With a tag argument (v1.2.3) it also
 # checks the tag matches.  Usage: sh scripts/check-version.sh [vX.Y.Z]

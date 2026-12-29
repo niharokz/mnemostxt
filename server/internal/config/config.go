@@ -36,6 +36,7 @@ type Config struct {
 	Hidden      []string
 	DownloadAPK string // MNEMOSTXT_URL_APK
 	DownloadEXE string // MNEMOSTXT_URL_EXE
+	DownloadZIP string // MNEMOSTXT_URL_PORTABLE, the portable Windows app
 	DownloadDEB string // MNEMOSTXT_URL_DEB
 	Source      string // MNEMOSTXT_URL_SOURCE
 }
@@ -78,6 +79,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		Hidden:      []string{".git", ".trash", ".stfolder", ".stversions", ".obsidian", "node_modules"},
 		DownloadAPK: get("MNEMOSTXT_URL_APK", releaseBase+"mnemostxt.apk"),
 		DownloadEXE: get("MNEMOSTXT_URL_EXE", releaseBase+"mnemostxt-setup.exe"),
+		DownloadZIP: get("MNEMOSTXT_URL_PORTABLE", releaseBase+"mnemostxt-portable.zip"),
 		DownloadDEB: get("MNEMOSTXT_URL_DEB", releaseBase+"mnemostxt.deb"),
 		Source:      get("MNEMOSTXT_URL_SOURCE", "https://gitlab.com/niharokz/mnemostxt"),
 	}

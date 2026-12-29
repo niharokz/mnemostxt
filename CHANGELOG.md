@@ -9,6 +9,26 @@ turns that section into the new version, and the release page on GitLab shows it
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-29
+
+MnemoTXT for Windows now also comes as a portable zip: unzip it, even on a USB stick, and run it. Nothing is installed.
+
+### Added
+
+- **Portable Windows app** (`mnemostxt-portable.zip`, Windows only): unzip it
+  anywhere, such as a USB stick, and run `mnemostxt.exe`; nothing is installed
+  and no admin rights are needed. What this device keeps goes in `data` next to
+  it, so the folder can be moved or deleted as a whole. It can run next to the
+  installed app: it never touches its settings, and its device name ends in
+  `-portable`, so each keeps its own open tabs in a shared notes folder.
+  *Start with Windows* is not offered there. Unzip it first: started from
+  inside the zip, it runs as the installed app would.
+
+### Fixed
+
+- **Web app**: the time in "blocked until …", after too many failed sign-ins, is now in your time zone (`TZ`). It was in UTC.
+- **Web app**: building the image no longer stops when the connection is cut once during the download of the npm packages.
+
 ## [0.1.5] - 2026-12-28
 
 Text files from Telegram and other Android apps now open in MnemoTXT: choose it under "Open with".
@@ -503,7 +523,8 @@ First release. mnemostxt replaces mnemos.
 - Collapsible menu bar (Alt opens it), nss dark and light themes.
 - Web: sign-in with rate limiting and bans, home page with download links.
 
-[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.5...main
+[Unreleased]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.6...main
+[0.1.6]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.5...v0.1.6
 [0.1.5]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.4...v0.1.5
 [0.1.4]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.3...v0.1.4
 [0.1.3]: https://gitlab.com/niharokz/mnemostxt/-/compare/v0.1.2...v0.1.3

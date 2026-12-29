@@ -1,4 +1,16 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 07-11-2026
+#       SOURCE [upload-release.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # CI only (release-files job): uploads dist/release/* to the project's generic
 # package registry under names that carry the tag (mnemostxt-v0.0.1.apk ...),
 # which the release links in .gitlab-ci.yml point at, and writes
@@ -12,7 +24,7 @@ T=$CI_COMMIT_TAG
 echo
 echo "Uploading to the package registry ($T)"
 for pair in "mnemostxt-$V-amd64.deb:mnemostxt-$T-amd64.deb" "mnemostxt-$V-setup.exe:mnemostxt-$T-setup.exe" \
-            "mnemostxt-$V.apk:mnemostxt-$T.apk" "SHA256SUMS:SHA256SUMS" "SHA256SUMS.sig:SHA256SUMS.sig"; do
+            "mnemostxt-$V-portable.zip:mnemostxt-$T-portable.zip" "mnemostxt-$V.apk:mnemostxt-$T.apk" "SHA256SUMS:SHA256SUMS" "SHA256SUMS.sig:SHA256SUMS.sig"; do
   f=${pair%%:*}; n=${pair#*:}
   [ "$f" = SHA256SUMS.sig ] && [ ! -f "dist/release/$f" ] && continue # an unsigned build
   code=$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \

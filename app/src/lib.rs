@@ -14,6 +14,8 @@ mod folders;
 mod guard;
 #[cfg(desktop)]
 mod logo;
+#[cfg(desktop)]
+mod portable;
 mod search;
 mod session;
 #[cfg(desktop)]
@@ -35,6 +37,8 @@ const HIDDEN: &str = "--hidden";
 /// What this device remembers (bootstrap.json in the app's config folder).
 struct AppState {
     hidden: bool,
+    /// portable.txt next to the exe (portable.rs)
+    portable: bool,
     notes: Mutex<Option<PathBuf>>,
     boot: Mutex<session::Bootstrap>,
     startup: Vec<String>,
@@ -64,6 +68,7 @@ struct Info {
     args: Vec<String>,
     /// started with the computer (hidden in the tray)
     hidden: bool,
+    portable: bool,
     compare: Option<Vec<String>>,
 }
 
@@ -114,6 +119,16 @@ fn cli_compare(_args: &[String], _cwd: &Path) -> Option<Vec<String>> {
     None
 }
 
+/// The device name until the user sets one. Open tabs are kept per device in the
+/// notes folder, so a portable copy must not share the installed app's name.
+fn default_device_name(host: String, portable: bool) -> String {
+    if portable {
+        format!("{host}-portable")
+    } else {
+        host
+    }
+}
+
 /// A request header as text ("x-path" arrives URL-encoded).
 fn header(req: &tauri::ipc::Request<'_>, name: &str) -> Option<String> {
     req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string)
@@ -138,9 +153,10 @@ async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Res<Info> {
         default_notes_dir: default,
         app_dir: state.app_dir(),
         device_name_set: boot.device_name.is_some(),
-        device_name: boot.device_name.unwrap_or_else(util::host_name),
+        device_name: boot.device_name.unwrap_or_else(|| default_device_name(util::host_name(), state.portable)),
         args: state.startup.clone(),
         hidden: state.hidden,
+        portable: state.portable,
         compare: state.compare.clone(),
     })
 }
@@ -356,11 +372,15 @@ async fn set_hotkeys(app: AppHandle, capture: String, toggle: String) -> Res<()>
 }
 
 /// Start with the computer, hidden in the tray (Preferences → This device).
+/// Never in portable mode: the start-up entry belongs to the installed app.
 #[tauri::command]
-async fn set_autostart(app: AppHandle, enabled: bool) -> Res<bool> {
+async fn set_autostart(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Res<bool> {
     #[cfg(desktop)]
     {
         use tauri_plugin_autostart::ManagerExt;
+        if state.portable {
+            return Err(err("INVALID", "the portable app does not start with the computer"));
+        }
         let a = app.autolaunch();
         let now = a.is_enabled().unwrap_or(false);
         if enabled != now {
@@ -370,7 +390,7 @@ async fn set_autostart(app: AppHandle, enabled: bool) -> Res<bool> {
     }
     #[cfg(not(desktop))]
     {
-        let _ = (app, enabled);
+        let _ = (app, state, enabled);
         Err(err("INVALID", "no start-up entry on this platform"))
     }
 }
@@ -402,10 +422,27 @@ pub fn run() {
     let compare = cli_compare(&args, &cwd);
     let hidden = args.iter().any(|a| a == HIDDEN);
     let startup = if cfg!(mobile) || compare.is_some() { vec![] } else { cli_paths(&args, &cwd) };
-    let context = tauri::generate_context!();
+    #[allow(unused_mut)] // only the desktop build changes it
+    let mut context = tauri::generate_context!();
+    #[cfg(desktop)]
+    let portable = portable::find();
+    #[cfg(desktop)]
+    if let Some(p) = &portable {
+        if let Some(problem) = p.prepare().err().or_else(portable::webview_missing) {
+            portable::alert(&problem);
+            std::process::exit(1);
+        }
+        p.apply(context.config_mut());
+    }
     // 0.1.0: the app's folders are named mnemostxt on Linux and Windows; move the old ones first
     #[cfg(desktop)]
-    folders::move_old(&context.config().identifier);
+    if portable.is_none() {
+        folders::move_old(&context.config().identifier);
+    }
+    #[cfg(desktop)]
+    let is_portable = portable.is_some();
+    #[cfg(not(desktop))]
+    let is_portable = false;
 
     #[allow(unused_mut)] // only the desktop build adds plugins below
     let mut builder = tauri::Builder::default();
@@ -446,6 +483,7 @@ pub fn run() {
             let notes = boot.notes_dir.clone().map(PathBuf::from).filter(|p| p.is_dir());
             app.manage(AppState {
                 hidden,
+                portable: is_portable,
                 notes: Mutex::new(notes),
                 boot: Mutex::new(boot),
                 startup: startup.clone(),
@@ -498,6 +536,12 @@ mod tests {
         std::fs::write(d.path().join("a.md"), "").unwrap();
         let got = cli_paths(&["mnemostxt".into(), "--flag".into(), "a.md".into()], d.path());
         assert_eq!(got, vec![show(&dunce::canonicalize(d.path().join("a.md")).unwrap())]);
+    }
+
+    #[test]
+    fn portable_has_its_own_device_name() {
+        assert_eq!(default_device_name("PC".into(), false), "PC");
+        assert_eq!(default_device_name("PC".into(), true), "PC-portable");
     }
 
     #[test]

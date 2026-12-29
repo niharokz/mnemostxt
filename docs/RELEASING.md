@@ -50,7 +50,7 @@ What it does, stopping at the first problem with a clear ✗ line:
 | Bump | `VERSION`, `frontend/package.json` and `-lock.json`, `app/Cargo.toml` and `Cargo.lock`, `app/tauri.conf.json`; `CHANGELOG.md`: `[Unreleased]` becomes `[X.Y.Z] - today`, a new empty `[Unreleased]` above it, compare links at the bottom |
 | Push | commit `release: mnemostxt X.Y.Z`, push `main` (this starts nothing) |
 | Tag | annotated `vX.Y.Z` (message = the changelog section), push; **you press ▶ on `release-files`**, it waits for that pipeline (deb, exe, apk; ~10 min on the homelab runner) |
-| Verify | the GitLab release exists with its 4 files; the 3 permanent download links answer |
+| Verify | the GitLab release exists with its 5 files; the 4 permanent download links answer |
 | Deploy | `scripts/deploy.sh` (below): the web app is replaced in seconds, and put back if the new one does not answer |
 | Report | every step with ✓ / ! / ✗ and the links |
 
@@ -73,7 +73,7 @@ and link, and the release build's own steps as they finish:
   14:58 ▸ release-files  running  https://gitlab.com/…/-/jobs/…
       release-files: limits: memory cap 11841 MB, … CPUs 3 …
       release-files: ✓ Linux .deb                         1m 07s
-      release-files: ✓ Windows setup.exe (cross-compiled) 2m 26s
+      release-files: ✓ Windows setup.exe and portable.zip 2m 26s
       release-files: ✓ Android .apk (arm64, signed)       4m 01s
   15:08 ✓ release-files  success 10m 25s
   ✓ release pipeline passed
@@ -122,7 +122,7 @@ sh scripts/deploy.sh
 5. If the new one does not answer within 90 s, the previous image is put back
    and it stops with ✗.
 
-Then install the new `.apk` on the phone and the `.deb` / `setup.exe` on the
+Then install the new `.apk` on the phone and the `.deb` / `setup.exe` (or the portable zip) on the
 computers (the About page of your web app links them).
 
 ## A release stopped

@@ -1,4 +1,16 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 24-12-2026
+#       SOURCE [ci.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # Reads GitLab pipelines so failures need no copy-paste. Changes nothing.
 #
 #   ci.sh status [REF]          jobs of the pipeline for a branch or tag
@@ -66,5 +78,5 @@ case "$cmd" in
     case "${3:-80}" in *[!0-9]*) die "LINES must be a number" ;; esac
     trace=$(api "/jobs/$2/trace") || die "no log for job $2"
     printf '%s\n' "$trace" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g; s/\r$//; s/.*\r//' | grep -v '^section_' | tail -n "${3:-80}" ;;
-  *) sed -n '2,10p' "$0"; exit 3 ;;
+  *) sed -n '14,22p' "$0"; exit 3 ;;
 esac

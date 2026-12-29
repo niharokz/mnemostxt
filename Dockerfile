@@ -6,7 +6,7 @@
 #       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
 #       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
 #       DRAFTED BY [https://nih.ar] ON 06-10-2026
-#       SOURCE [Dockerfile] LAST MODIFIED ON 27-12-2026
+#       SOURCE [Dockerfile] LAST MODIFIED ON 29-12-2026
 #
 
 # mnemostxt web — the editor for your notes folder, behind a sign-in.
@@ -15,7 +15,8 @@ FROM mirror.gcr.io/library/node:22-alpine AS ui
 ENV NODE_OPTIONS=--max-old-space-size=1536
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# three tries: one cut connection must not end the build
+RUN for i in 1 2 3; do npm ci --no-audit --no-fund && exit 0; sleep 10; done; exit 1
 COPY frontend/ ./
 RUN npm test && npm run build
 

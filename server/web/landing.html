@@ -83,6 +83,7 @@ body>.about{max-width:62rem;margin:0 auto;padding:1.25rem 1rem 4rem}
   <div class="cta">
     <a class="btn primary" href="/app/">{{if .Signed}}Open your notes{{else}}Sign in{{end}}</a>
     <a class="btn" href="{{.EXE}}">⬇ Windows (setup.exe)</a>
+    <a class="btn" href="{{.Portable}}">⬇ Windows (portable .zip)</a>
     <a class="btn" href="{{.DEB}}">⬇ Linux (.deb)</a>
     <a class="btn" href="{{.APK}}">⬇ Android app (APK)</a>
     <a class="btn" href="{{.Source}}">Source code</a>
@@ -104,7 +105,7 @@ body>.about{max-width:62rem;margin:0 auto;padding:1.25rem 1rem 4rem}
       <thead><tr><th>Where</th><th>What you get</th></tr></thead>
       <tbody>
         <tr><td>🐧 Linux</td><td>A .deb; opens any text file (<code>mnemostxt file.txt</code>), optional tray, see-through background for picom</td></tr>
-        <tr><td>🪟 Windows</td><td>setup.exe for your user, no admin; “Open with MnemoTXT” for .txt and .md</td></tr>
+        <tr><td>🪟 Windows</td><td>setup.exe for your user, no admin; “Open with MnemoTXT” for .txt and .md. Or the portable .zip: unzip and run, nothing is installed</td></tr>
         <tr><td>🤖 Android</td><td>Works offline on your synced folder, folder picker, fingerprint lock, “Share to MnemoTXT” into your inbox</td></tr>
         <tr><td>🌐 Web</td><td>This server: your notes folder in any browser, after signing in</td></tr>
       </tbody>

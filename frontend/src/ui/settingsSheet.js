@@ -277,7 +277,7 @@ export function showSettings(app, ui, first = app.ui.prefsSection || 'simple') {
         be.setAutostart ? sw('autostart', `Start with ${be.platform === 'windows' ? 'Windows' : 'the computer'}, in the tray`, `${APP_NAME} starts hidden when you sign in, so quick capture and the show/hide key always work. Turns the tray on.`) : null,
         row('Show / hide key', text('toggleKey', { placeholder: 'Ctrl+Alt+M' }), `From any app: brings ${APP_NAME} to the front, or hides it when it is in front. Empty = off.${be.platform === 'linux' ? ' Needs X11.' : ''}`),
         row('Quick capture key', text('captureKey', { placeholder: 'Ctrl+Alt+N' }), `Works from any app while ${APP_NAME} runs (keep it in the tray): a small window, Ctrl+Enter saves a new note in the inbox. Empty = off.${be.platform === 'linux' ? ' Needs X11 (not Wayland).' : ''}`),
-        h('p.muted', {}, be.platform === 'windows'
+        be.portable ? null : h('p.muted', {}, be.platform === 'windows'
           ? `Open with: right-click a .txt or .md file → Open with → ${APP_NAME} (the installer registers it).`
           : 'From a terminal: mnemostxt file.txt, or add  alias m=mnemostxt  to ~/.bashrc and use  m file.txt.'));
     }

@@ -1,4 +1,16 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 07-11-2026
+#       SOURCE [build-in-container.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # Builds the release files inside the builder image (docker/builder/Dockerfile),
 # either as the GitLab release job or from scripts/build-release.sh by hand.
 #
@@ -272,7 +284,8 @@ deb() {
 exe() {
   export CARGO_BUILD_JOBS=$JOBS
   (cd app && "$TAURI" build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --ci) &&
-  cp "$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/bundle/nsis/mnemostxt_${V}_x64-setup.exe" "$OUT/mnemostxt-$V-setup.exe"
+  cp "$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/bundle/nsis/mnemostxt_${V}_x64-setup.exe" "$OUT/mnemostxt-$V-setup.exe" &&
+  python3 scripts/portable-zip.py "$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/mnemostxt.exe" "$OUT/mnemostxt-$V-portable.zip"
 }
 apk() {
   export CARGO_BUILD_JOBS=$JOBS_APK   # Gradle runs beside rustc
@@ -298,7 +311,7 @@ step frontend "Frontend dependencies and tests" frontend
 for t in "$@"; do
   case "$t" in
     deb) step deb "Linux .deb" deb ;;
-    exe) step exe "Windows setup.exe (cross-compiled)" exe ;;
+    exe) step exe "Windows setup.exe and portable.zip" exe ;;
     apk) step apk "Android .apk (arm64, signed)" apk ;;
     *) echo "unknown target $t (deb, exe, apk)"; exit 2 ;;
   esac
@@ -313,7 +326,7 @@ echo " mnemostxt $V — release files ($(took "$T0"))"
 echo "════════════════════════════════════════════════════════════════════"
 for f in "$OUT"/mnemostxt-*; do
   case "$f" in
-    *.deb) kind="Linux  " ;; *.exe) kind="Windows" ;; *.apk) kind="Android" ;; *) kind="       " ;;
+    *.deb) kind="Linux  " ;; *.exe|*.zip) kind="Windows" ;; *.apk) kind="Android" ;; *) kind="       " ;;
   esac
   printf ' %s  %-28s %6s  sha256 %s…\n' "$kind" "$(basename "$f")" "$(size "$f")" "$(sha256sum "$f" | cut -c1-16)"
 done

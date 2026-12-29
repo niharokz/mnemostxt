@@ -140,8 +140,9 @@ export async function createTauriBackend() {
     // hotkeys from any app: quick capture (Ctrl+Alt+N) and show / hide (Ctrl+Alt+M)
     setHotkeys: mobile ? null : (capture, toggle) => call('set_hotkeys', { capture: capture || '', toggle: toggle || '' }),
     // start with the computer, hidden in the tray
-    setAutostart: mobile ? null : (on) => call('set_autostart', { enabled: !!on }),
+    setAutostart: mobile || info.portable ? null : (on) => call('set_autostart', { enabled: !!on }),
     startedHidden: !!info.hidden,
+    portable: !!info.portable, // portable.txt next to the exe (Windows): nothing is installed
     openCapture: mobile ? null : () => call('open_capture'),
     onCaptureSaved: mobile ? null : (fn) => listen('capture-saved', (e) => fn(e.payload)),
     quit: () => call('app_exit'),

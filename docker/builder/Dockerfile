@@ -1,3 +1,14 @@
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 07-11-2026
+#       SOURCE [Dockerfile] LAST MODIFIED ON 29-12-2026
+#
+
 # mnemostxt release builder: everything needed to build the three release
 # files on one Linux machine (gtlbrunner on the homelab):
 #   Linux    .deb          (Tauri, webkit2gtk)

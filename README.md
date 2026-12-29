@@ -16,6 +16,7 @@
 | Download | |
 |---|---|
 | Windows | [mnemostxt-setup.exe](https://gitlab.com/niharokz/mnemostxt/-/releases/permalink/latest/downloads/mnemostxt-setup.exe) |
+| Windows, portable | [mnemostxt-portable.zip](https://gitlab.com/niharokz/mnemostxt/-/releases/permalink/latest/downloads/mnemostxt-portable.zip): no installation, see [below](#portable-on-windows) |
 | Linux (Debian, Ubuntu) | [mnemostxt.deb](https://gitlab.com/niharokz/mnemostxt/-/releases/permalink/latest/downloads/mnemostxt.deb) |
 | Android 8+ (arm64) | [mnemostxt.apk](https://gitlab.com/niharokz/mnemostxt/-/releases/permalink/latest/downloads/mnemostxt.apk) |
 | Web | run your own server — see [Web app](#web-app) |
@@ -179,6 +180,18 @@ cargo test
 cd ../server && go test -mod=vendor ./...
 ```
 
+## Portable on Windows
+
+Unzip `mnemostxt-portable.zip` into a folder you can write to and run
+`mnemostxt.exe` (do not start it from inside the zip). The empty `portable.txt`
+next to it turns portable mode on: the notes folder path, window size and
+WebView2 data stay in `data\` there, and MnemoTXT writes nothing to
+`%APPDATA%`, `%LOCALAPPDATA%` or the registry. To update, replace
+`mnemostxt.exe`; to remove it, delete the folder. It needs Microsoft Edge
+WebView2, which Windows 11 has. Your notes, settings and open tabs stay in the
+notes folder, as always. If you use the installed app too, keep the device
+names different (Preferences → This device).
+
 ## Build and release
 
 Write changes under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), then:
@@ -192,7 +205,7 @@ sh scripts/ci-usage.sh          # GitLab compute minutes this month, per job and
 ```
 
 A push starts nothing on GitLab: the checks run on the maintainer's own server.
-On a version tag, ▶ on `release-files` builds all three installers on your own
+On a version tag, ▶ on `release-files` builds the installers and the portable zip on your own
 GitLab runner (the shared gtlbrunner project) and publishes a release with permanent download
 links. The build in image `mnemostxt-builder:5` limits itself so the machine
 stays healthy: a share of the CPUs (the job's quota, else all but 3), at most
@@ -201,7 +214,7 @@ the CPU is above 85 °C. Build them by hand on any Linux machine with Docker:
 
 ```sh
 sh scripts/make-keystore.sh     # once: the Android signing key, outside the repo
-sh scripts/build-release.sh     # → dist/release/*.deb, *-setup.exe, *.apk
+sh scripts/build-release.sh     # → dist/release/*.deb, *-setup.exe, *-portable.zip, *.apk
 ```
 
 [docs/RELEASING.md](docs/RELEASING.md) · [docs/GITLAB.md](docs/GITLAB.md) · [docs/RUNNER.md](docs/RUNNER.md)

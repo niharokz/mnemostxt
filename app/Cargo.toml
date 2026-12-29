@@ -1,6 +1,6 @@
 [package]
 name = "mnemostxt"
-version = "0.1.5"
+version = "0.1.6"
 description = "Just a notepad for your notes folder"
 authors = ["Nihar"]
 license = "MIT"
@@ -36,6 +36,10 @@ tauri-plugin-global-shortcut = "2"
 # start with Windows / Linux, hidden in the tray (Preferences → This device)
 tauri-plugin-autostart = "2"
 trash = "5"
+
+# the message box of portable mode, before any window exists
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = "3"

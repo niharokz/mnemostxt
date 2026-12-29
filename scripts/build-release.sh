@@ -1,7 +1,20 @@
 #!/bin/sh
+
+#
+#       ███╗   ██╗██╗██╗  ██╗ █████╗ ██████╗ ███████╗
+#       ████╗  ██║██║██║  ██║██╔══██╗██╔══██╗██╔════╝
+#       ██╔██╗ ██║██║███████║███████║██████╔╝███████╗
+#       ██║╚██╗██║██║██╔══██║██╔══██║██╔══██╗╚════██║
+#       ██║ ╚████║██║██║  ██║██║  ██║██║  ██║███████║
+#       ╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+#       DRAFTED BY [https://nih.ar] ON 07-11-2026
+#       SOURCE [build-release.sh] LAST MODIFIED ON 29-12-2026
+#
+
 # Builds the release files by hand in the builder image (docker/builder/Dockerfile):
 #   dist/release/mnemostxt-X.Y.Z-amd64.deb       Linux
 #   dist/release/mnemostxt-X.Y.Z-setup.exe       Windows installer
+#   dist/release/mnemostxt-X.Y.Z-portable.zip    Windows, no installation (made with exe)
 #   dist/release/mnemostxt-X.Y.Z.apk             Android (arm64), signed
 #   dist/release/SHA256SUMS
 #
